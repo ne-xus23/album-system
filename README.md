@@ -111,8 +111,9 @@ web  →  service  →  repository  →  jdbc / storage
 
 ```
 .
+├─ index.html          Pages 入口，只做一次跳转到 web/（见下方说明）
 ├─ web/                前端 12 个页面
-│  ├─ index.html       入口，按三块列出全部页面
+│  ├─ index.html       站内首页，按三块列出全部页面
 │  ├─ login / register / forgot   账号入口
 │  ├─ albums / album-detail / photo / upload / recycle / settings
 │  ├─ admin-categories / admin-users
@@ -132,6 +133,8 @@ web  →  service  →  repository  →  jdbc / storage
 ├─ db/mysql-schema.sql MySQL 8 建表脚本
 └─ docs/               需求报告、答辩 PPT、讲稿
 ```
+
+根目录那个 `index.html` 只有一个 `location.replace("web/")`。因为 GitHub Pages 的"分支发布"只允许从仓库根或 `/docs` 出站，而前端源码在 `web/`，所以让它转一次身。本地跑后端时这个文件用不到。
 
 ## 演示模式是怎么做的
 
