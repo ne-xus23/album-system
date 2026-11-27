@@ -225,6 +225,15 @@ spring:
 - 会话存在内存里，重启服务要重新登录。
 - 演示版的数据在浏览器 localStorage 里，清缓存或换设备就没了；上传的图会被压到长边 1100px，只适合演示。
 
+## 项目地址
+
+| 用途 | 地址 |
+| --- | --- |
+| 在线演示，点开就能用 | <https://ne-xus23.github.io/album-system/> |
+| 源码仓库 | <https://github.com/ne-xus23/album-system> |
+| 打包下载，不想装 git 就走这个 | [Releases · v1.0.0](https://github.com/ne-xus23/album-system/releases/latest) |
+| 设计文档 | [`docs/`](docs/) |
+
 ## 文档
 
 `docs/` 里有需求分析报告、需求答辩 PPT、设计答辩 PPT 和配套讲稿。
