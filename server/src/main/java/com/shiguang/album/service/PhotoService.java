@@ -28,9 +28,11 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -202,7 +204,13 @@ public class PhotoService {
         int s = Math.min(Math.max(1, size), 60);
         List<Photo> list = photos.pageRecycle(uid, (p - 1) * s, s);
         int total = photos.countRecycle(uid);
-        return PageResult.of(list.stream().map(x -> toView(uid, x, null)).toList(), total, p, s);
+        // 回收站里的照片，原相册可能还在，也可能已经被删了；能查到的就把名字带上
+        Map<Long, Album> byId = new HashMap<>();
+        for (Photo x : list) {
+            byId.computeIfAbsent(x.albumId(), id -> albums.findById(id).orElse(null));
+        }
+        return PageResult.of(
+                list.stream().map(x -> toView(uid, x, byId.get(x.albumId()))).toList(), total, p, s);
     }
 
     /** 每天凌晨扫一遍：回收站里超过保留期的，真删。 */

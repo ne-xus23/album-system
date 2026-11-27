@@ -122,10 +122,14 @@
     document.getElementById("tabUser").textContent = r.total;
     var totalPage = Math.max(1, Math.ceil(r.total / r.size));
     var pager = document.getElementById("pager");
-    pager.innerHTML = '<span class="pg" id="prev">上一页</span><span class="pg on">' + r.page + '</span>'
-      + '<span class="pg" id="next">下一页</span><span class="of">第 ' + r.page + ' 页 / 共 ' + totalPage + ' 页 · 共 ' + r.total + ' 人</span>';
-    document.getElementById("prev").onclick = function () { if (page > 1) { page--; load(); } };
-    document.getElementById("next").onclick = function () { if (page < totalPage) { page++; load(); } };
+    if (totalPage <= 1) {
+      pager.innerHTML = "";
+    } else {
+      pager.innerHTML = '<span class="pg" id="prev">上一页</span><span class="pg on">' + r.page + '</span>'
+        + '<span class="pg" id="next">下一页</span><span class="of">第 ' + r.page + ' 页 / 共 ' + totalPage + ' 页 · 共 ' + r.total + ' 人</span>';
+      document.getElementById("prev").onclick = function () { if (page > 1) { page--; load(); } };
+      document.getElementById("next").onclick = function () { if (page < totalPage) { page++; load(); } };
+    }
   }
 
   async function load() {

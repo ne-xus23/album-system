@@ -4,6 +4,26 @@
 
 一套能真正跑起来的电子相册：注册登录、建相册、传照片、写评论、回收站，加上管理员用的类别和用户管理。前端是原生 HTML/CSS/JS，后端 Spring Boot，数据库默认用 H2（免安装），要 MySQL 也有现成脚本。
 
+## 界面
+
+| 登录 | 我的相册 |
+| --- | --- |
+| ![登录](docs/screenshots/01-login.png) | ![我的相册](docs/screenshots/02-albums.png) |
+
+| 相册里的照片墙 | 照片详情与评论 |
+| --- | --- |
+| ![照片墙](docs/screenshots/03-album-detail.png) | ![照片详情](docs/screenshots/04-photo.png) |
+
+| 上传 | 回收站 |
+| --- | --- |
+| ![上传](docs/screenshots/05-upload.png) | ![回收站](docs/screenshots/06-recycle.png) |
+
+| 后台·用户管理 | 后台·类别管理 |
+| --- | --- |
+| ![用户管理](docs/screenshots/07-admin-users.png) | ![类别管理](docs/screenshots/08-categories.png) |
+
+截图里的照片是脚本生成的占位图，仓库不带真实照片数据；`server/data/` 已在 `.gitignore` 里，clone 下来是干净的库。
+
 ## 跑起来
 
 需要 JDK 17 以上。第一次构建会下载依赖，国内建议带上 `-s settings.xml` 走阿里云镜像。
@@ -131,7 +151,8 @@ web  →  service  →  repository  →  jdbc / storage
 | GET | `/photos/{id}/comments` | 评论列表 |
 | POST | `/photos/{id}/comments` | 发评论/回复 |
 | DELETE | `/comments/{id}` | 删评论 |
-| GET | `/categories` | 类别列表 |
+| GET | `/categories` | 类别列表（筛选用） |
+| GET | `/admin/categories` | 类别列表，多带每个类别的相册数 |
 | POST/PUT/DELETE | `/admin/categories` | 类别维护 |
 | GET | `/admin/users` | 用户列表 |
 | PUT | `/admin/users/{id}/status` | 停用/启用 |

@@ -2,8 +2,10 @@ package com.shiguang.album.web;
 
 import com.shiguang.album.auth.SessionUid;
 import com.shiguang.album.common.ApiResponse;
+import com.shiguang.album.common.BizException;
 import com.shiguang.album.domain.Category;
 import com.shiguang.album.service.CategoryService;
+import com.shiguang.album.web.dto.CategoryView;
 import com.shiguang.album.web.dto.Reqs;
 import jakarta.servlet.http.HttpSession;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -31,6 +33,15 @@ public class CategoryController {
     public ApiResponse<List<Category>> list(HttpSession session) {
         SessionUid.of(session);
         return ApiResponse.ok(categories.list());
+    }
+
+    /** 后台用：多带一个相册数 */
+    @GetMapping("/admin/categories")
+    public ApiResponse<List<CategoryView>> listForAdmin(HttpSession session) {
+        if (!SessionUid.isAdmin(session)) {
+            throw new BizException(403, "只有管理员能看");
+        }
+        return ApiResponse.ok(categories.listWithCount());
     }
 
     @PostMapping("/admin/categories")

@@ -6,6 +6,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 @RestControllerAdvice
@@ -28,6 +29,13 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ResponseEntity<ApiResponse<Void>> onTooLarge(MaxUploadSizeExceededException e) {
         return ResponseEntity.badRequest().body(ApiResponse.fail(400, "文件超过 10 MB，请压缩后再传"));
+    }
+
+    /** 路径里的 id 传了非数字，属于调用方问题，不该算 500 */
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ApiResponse<Void>> onBadParam(MethodArgumentTypeMismatchException e) {
+        return ResponseEntity.badRequest()
+                .body(ApiResponse.fail(400, "参数 " + e.getName() + " 格式不对"));
     }
 
     @ExceptionHandler(Exception.class)

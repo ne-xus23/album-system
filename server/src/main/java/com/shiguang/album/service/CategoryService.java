@@ -3,6 +3,7 @@ package com.shiguang.album.service;
 import com.shiguang.album.common.BizException;
 import com.shiguang.album.domain.Category;
 import com.shiguang.album.repository.CategoryRepository;
+import com.shiguang.album.web.dto.CategoryView;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,6 +20,14 @@ public class CategoryService {
 
     public List<Category> list() {
         return categories.findAll();
+    }
+
+    /** 后台列表：带上每个类别被多少本相册用着，删之前就知道会不会被拦。 */
+    public List<CategoryView> listWithCount() {
+        return categories.findAll().stream()
+                .map(c -> new CategoryView(c.id(), c.name(), c.sortNo(),
+                        categories.countAlbums(c.id()), c.createdAt()))
+                .toList();
     }
 
     @Transactional

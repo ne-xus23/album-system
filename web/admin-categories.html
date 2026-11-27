@@ -91,13 +91,13 @@
   }
 
   async function load() {
-    var list = await App.get("/api/categories");
+    var list = await App.get("/api/admin/categories");
     var rows = document.getElementById("rows");
     rows.innerHTML = list.map(function (c, i) {
       return '<tr>'
         + '<td><span class="idx">' + String(i + 1).padStart(2, "0") + '</span></td>'
         + '<td><span class="name">' + App.esc(c.name) + '</span></td>'
-        + '<td class="r" data-count="' + c.id + '">—</td>'
+        + '<td class="r">' + (c.albumCount || 0) + '</td>'
         + '<td>' + App.esc(App.date(c.createdAt)) + '</td>'
         + '<td><div class="ops"><a href="#" data-edit="' + c.id + '" data-name="' + App.esc(c.name) + '">改名</a>'
         + '<a class="del" href="#" data-del="' + c.id + '">删除</a></div></td></tr>';
@@ -128,12 +128,6 @@
           await load();
         } catch (err) { App.toast(err.message); }
       };
-    });
-
-    var albums = await App.get("/api/albums");
-    rows.querySelectorAll("[data-count]").forEach(function (td) {
-      var id = Number(td.dataset.count);
-      td.textContent = albums.filter(function (a) { return a.categoryId === id; }).length;
     });
   }
 
