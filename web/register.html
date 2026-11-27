@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>注册 · 拾光相册</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="auth">
+<div class="auth-art">
+  <div class="mosaic">
+    <div style="background-image:url('img/campus.jpg')"></div>
+    <div style="background-image:url('img/sakura.jpg')"></div>
+    <div style="background-image:url('img/lake.jpg')"></div>
+  </div>
+  <div class="veil"></div>
+  <div class="inner">
+    <div class="bline"><span class="mark">拾</span>拾光相册</div>
+    <div>
+      <h2>照片放着不动，<br>过几年才看得出分量。</h2>
+      <p>注册完就有一本自己的相册簿。照片存本机，数据库里只留路径和尺寸。</p>
+    </div>
+    <div class="facts">
+      <div><b>6</b><span>张表</span></div>
+      <div><b>3</b><span>层导航</span></div>
+      <div><b>30</b><span>天回收站</span></div>
+    </div>
+  </div>
+</div>
+  <div class="auth-main">
+    <div class="auth-form">
+      <div class="eyebrow">Sign up</div>
+      <h1>建一个账号</h1>
+      <p class="tip">填四项就能用，邮箱就是登录名</p>
+
+      <form id="regForm">
+        <div class="field">
+          <label>昵称</label>
+          <div class="with-icon"><i class="ic ic-user"></i><input class="input" id="nick" placeholder="2–20 个字，别人看到的就是这个"></div>
+        </div>
+        <div class="field">
+          <label>邮箱</label>
+          <div class="with-icon"><i class="ic ic-mail"></i><input class="input" id="email" type="email" placeholder="you@example.com"></div>
+        </div>
+        <div class="field">
+          <label>密码</label>
+          <div class="with-icon"><i class="ic ic-lock"></i><input class="input" id="pwd" type="password" placeholder="6–32 位"><div class="strength"><i></i><i></i><i></i><i></i></div></div>
+        </div>
+        <div class="field">
+          <label>再输一次</label>
+          <div class="with-icon"><i class="ic ic-lock"></i><input class="input" id="pwd2" type="password" placeholder="和上面一致"></div>
+        </div>
+        <label class="checkline" style="margin:2px 0 14px"><input type="checkbox" id="agree"> 我同意把照片存在这台机器上</label>
+        <div class="hint err" id="regHint" style="margin:0 0 10px"></div>
+        <button class="btn btn-primary btn-lg btn-block" type="submit" id="submitBtn">创建账号</button>
+      </form>
+
+      <div class="auth-foot">已经有账号？<a href="login.html">直接登录</a></div>
+    </div>
+  </div>
+</div>
+<script src="api.js"></script>
+<script>
+var hint = document.getElementById("regHint");
+var btn = document.getElementById("submitBtn");
+var pwd = document.getElementById("pwd");
+var bars = document.querySelectorAll(".strength i");
+
+pwd.addEventListener("input", function () {
+  var v = pwd.value;
+  var score = 0;
+  if (v.length >= 6) score++;
+  if (v.length >= 10) score++;
+  if (/[A-Za-z]/.test(v) && /\d/.test(v)) score++;
+  if (/[^A-Za-z0-9]/.test(v)) score++;
+  bars.forEach(function (b, i) { b.className = i < score ? "on" : ""; });
+});
+
+document.getElementById("regForm").addEventListener("submit", async function (e) {
+  e.preventDefault();
+  hint.textContent = "";
+  var nick = document.getElementById("nick").value.trim();
+  var email = document.getElementById("email").value.trim();
+  var p1 = pwd.value;
+  var p2 = document.getElementById("pwd2").value;
+
+  if (nick.length < 2) { hint.textContent = "昵称至少 2 个字"; return; }
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { hint.textContent = "邮箱格式不对"; return; }
+  if (p1.length < 6) { hint.textContent = "密码至少 6 位"; return; }
+  if (p1 !== p2) { hint.textContent = "两次输入的密码不一样"; return; }
+  if (!document.getElementById("agree").checked) { hint.textContent = "先勾一下上面的同意"; return; }
+
+  btn.disabled = true;
+  btn.textContent = "创建中…";
+  try {
+    var u = await App.post("/api/auth/register", { email: email, nickname: nick, password: p1 });
+    App.toast("账号建好了，" + u.nickname, true);
+    location.href = "albums.html";
+  } catch (err) {
+    hint.textContent = err.message;
+    btn.disabled = false;
+    btn.textContent = "创建账号";
+  }
+});
+</script>
+</body>
+</html>

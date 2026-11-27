@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>类别管理 · 拾光相册</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<aside class="rail">
+  <a class="mark" href="albums.html" title="拾光相册">拾</a>
+  <nav>
+    <a class="it" href="albums.html"><i class="ic ic-grid"></i><span>相册</span></a>
+    <a class="it" href="upload.html"><i class="ic ic-upload"></i><span>上传</span></a>
+    <a class="it" href="recycle.html"><i class="ic ic-trash"></i><span>回收站</span></a>
+    <div class="sep"></div>
+    <a class="it on" href="admin-categories.html"><i class="ic ic-tag"></i><span>类别</span></a>
+    <a class="it" href="admin-users.html"><i class="ic ic-users"></i><span>用户</span></a>
+  </nav>
+  <div class="grow"></div>
+  <div class="foot">
+    <a class="it" href="settings.html"><i class="ic ic-gear"></i><span>设置</span></a>
+    <a class="avatar" href="settings.html" title="我">我</a>
+  </div>
+</aside>
+<div class="shell">
+<header class="topbar">
+  <div class="crumb"><b>后台</b><i class="sep">/</i><b>类别管理</b></div>
+  <div class="searchbox">
+    <i class="ic ic-search"></i>
+    <input type="text" placeholder="搜索类别">
+    <kbd>Ctrl K</kbd>
+  </div>
+  <div class="tb-acts"><a class="avatar" href="settings.html">我</a></div>
+</header>
+<main class="page">
+<div class="pagehead">
+  <h1>类别管理</h1>
+  <span class="sub">类别决定相册怎么分组，有相册用着就删不掉</span>
+  <div class="end"><a class="btn btn-sm" href="admin-users.html"><i class="ic ic-users ic-s"></i>去用户管理</a></div>
+</div>
+
+<div class="tabs" style="margin-bottom:16px">
+  <a class="on" href="admin-categories.html">类别管理<span class="n" id="tabCat">0</span></a>
+  <a href="admin-users.html">用户管理<span class="n" id="tabUser">0</span></a>
+</div>
+
+<div class="admin" style="display:grid;grid-template-columns:minmax(0,1fr) 292px;gap:16px;align-items:start">
+  <div class="tablecard">
+    <table>
+      <thead><tr><th style="width:44px">#</th><th>类别</th><th class="r">相册数</th><th>创建时间</th><th>操作</th></tr></thead>
+      <tbody id="rows">
+        <tr><td colspan="5" style="padding:32px;text-align:center;color:var(--muted)">正在读…</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="stack">
+    <div class="card">
+      <div class="hd">新增类别</div>
+      <div class="bd">
+        <div class="field"><label>名称</label><input class="input" id="catName" maxlength="10" placeholder="比如：美食"></div>
+        <div class="field" style="margin-bottom:12px"><label>排序号</label><input class="input" id="catSort" type="number" value="0"></div>
+        <button class="btn btn-primary btn-block" id="addBtn">加进去</button>
+      </div>
+    </div>
+    <div class="card">
+      <div class="hd">说明</div>
+      <div class="bd" style="font-size:12px;color:var(--ink-2);line-height:1.9">
+        类别名不能重复，长度 1 到 10 个字。<br>
+        删除前会查一遍有多少相册在用，有就拦下来，不让删。
+      </div>
+    </div>
+  </div>
+</div>
+</main>
+<footer class="footer">
+  <span>拾光相册 · 电子相册系统</span>
+  <span class="sp">·</span>
+  <span>只有管理员能调这里的接口，普通账号会拿到 403</span>
+  <span class="end">v2.0</span>
+</footer>
+</div>
+<script src="api.js"></script>
+<script>
+(async function () {
+  var me = await App.initShell();
+  if (!me) return;
+  if (!me.admin) {
+    App.fail(document.getElementById("rows"), new Error("只有管理员能进这里"));
+    return;
+  }
+
+  async function load() {
+    var list = await App.get("/api/categories");
+    var rows = document.getElementById("rows");
+    rows.innerHTML = list.map(function (c, i) {
+      return '<tr>'
+        + '<td><span class="idx">' + String(i + 1).padStart(2, "0") + '</span></td>'
+        + '<td><span class="name">' + App.esc(c.name) + '</span></td>'
+        + '<td class="r" data-count="' + c.id + '">—</td>'
+        + '<td>' + App.esc(App.date(c.createdAt)) + '</td>'
+        + '<td><div class="ops"><a href="#" data-edit="' + c.id + '" data-name="' + App.esc(c.name) + '">改名</a>'
+        + '<a class="del" href="#" data-del="' + c.id + '">删除</a></div></td></tr>';
+    }).join("") || '<tr><td colspan="5" style="padding:40px;text-align:center;color:var(--muted)">还没有类别</td></tr>';
+
+    document.getElementById("tabCat").textContent = list.length;
+
+    rows.querySelectorAll("[data-edit]").forEach(function (a) {
+      a.onclick = async function (e) {
+        e.preventDefault();
+        var name = prompt("类别名", a.dataset.name);
+        if (!name || name === a.dataset.name) return;
+        try {
+          await App.put("/api/admin/categories/" + a.dataset.edit, { name: name.trim(), sortNo: 0 });
+          App.toast("改好了", true);
+          await load();
+        } catch (err) { App.toast(err.message); }
+      };
+    });
+
+    rows.querySelectorAll("[data-del]").forEach(function (a) {
+      a.onclick = async function (e) {
+        e.preventDefault();
+        if (!confirm("删掉这个类别？")) return;
+        try {
+          await App.del("/api/admin/categories/" + a.dataset.del);
+          App.toast("删了", true);
+          await load();
+        } catch (err) { App.toast(err.message); }
+      };
+    });
+
+    var albums = await App.get("/api/albums");
+    rows.querySelectorAll("[data-count]").forEach(function (td) {
+      var id = Number(td.dataset.count);
+      td.textContent = albums.filter(function (a) { return a.categoryId === id; }).length;
+    });
+  }
+
+  document.getElementById("addBtn").onclick = async function () {
+    var name = document.getElementById("catName").value.trim();
+    var sort = Number(document.getElementById("catSort").value) || 0;
+    if (!name) { App.toast("名称不能空着"); return; }
+    try {
+      await App.post("/api/admin/categories", { name: name, sortNo: sort });
+      document.getElementById("catName").value = "";
+      App.toast("加好了", true);
+      await load();
+    } catch (e) { App.toast(e.message); }
+  };
+
+  try {
+    var users = await App.get("/api/admin/users?page=1&size=1");
+    document.getElementById("tabUser").textContent = users.total;
+    await load();
+  } catch (e) {
+    App.fail(document.getElementById("rows"), e);
+  }
+})();
+</script>
+</body>
+</html>

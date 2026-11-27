@@ -1,0 +1,194 @@
+# 拾光相册 · 电子相册系统
+
+南京师范大学　面向对象设计　第四小组
+
+一套能真正跑起来的电子相册：注册登录、建相册、传照片、写评论、回收站，加上管理员用的类别和用户管理。前端是原生 HTML/CSS/JS，后端 Spring Boot，数据库默认用 H2（免安装），要 MySQL 也有现成脚本。
+
+## 跑起来
+
+需要 JDK 17 以上。第一次构建会下载依赖，国内建议带上 `-s settings.xml` 走阿里云镜像。
+
+```bash
+cd server
+mvn -s settings.xml clean package -DskipTests
+java -jar target/album-server-1.0.0.jar
+```
+
+打开 <http://localhost:8080>。
+
+不想打包也可以直接跑：
+
+```bash
+cd server
+mvn -s settings.xml spring-boot:run
+```
+
+**两个现成账号**
+
+| 角色 | 邮箱 | 密码 |
+| --- | --- | --- |
+| 管理员 | admin@shiguang.local | admin123 |
+| 普通用户 | 自己注册一个 | — |
+
+第一次启动会自动建库、建表，写入管理员和四个默认类别。数据落在 `server/data/`：`album.mv.db` 是库，`uploads/` 是照片文件。
+
+## 功能
+
+**账号**
+- 注册：邮箱唯一、昵称 2–20 字、密码 6–32 位，前后端都校验
+- 登录：密码存 SHA-256 摘要（邮箱当盐），不存明文；会话 7 天
+- 找回密码：演示版不发邮件，填邮箱直接重置
+- 改昵称、改密码、退出
+
+**相册**
+- 新建、改名、删除（软删）、换封面
+- 按类别筛选，顶部统计相册数、照片数、回收站张数
+- 卡片上的张数读的是相册表的冗余字段，不临时 count
+
+**照片**
+- 多选上传，支持拖拽；单张 10 MB 以内，只收 jpg/png/gif/webp
+- 上传时逐个校验，坏的记原因跳过，好的照常入库
+- 服务端用 JDK 自带 ImageIO 生成 480px 宽缩略图
+- 照片详情：大图、尺寸、大小、上传时间、上一张/下一张
+- 删除进回收站，30 天内可恢复，到期由定时任务清理
+
+**评论**
+- 只有一层：主楼 + 回复，回复不能再回复
+- 自己的评论能删，管理员能删任何一条
+
+**后台**（`role = 1`）
+- 类别：增、改名、删除；有相册用着的类别删不掉
+- 用户：按昵称/邮箱搜索、停用、启用；不能停用自己
+
+## 技术栈
+
+| 层 | 选型 |
+| --- | --- |
+| 前端 | 原生 HTML / CSS / ES6，无框架，`fetch` 调接口 |
+| 控制器 | Spring MVC，统一返回 `{code, message, data}` |
+| 服务 | Spring `@Service`，事务开在服务方法上 |
+| 持久 | `JdbcTemplate` 手写 SQL，SQL 只出现在 `repository/jdbc` |
+| 存储 | `StoragePort` 接口 + 本地磁盘实现，可换 MinIO |
+| 数据库 | H2（MySQL 兼容模式）；生产用 MySQL 8，脚本在 `db/` |
+
+分层是按 package 切的，依赖只往下走：
+
+```
+web  →  service  →  repository  →  jdbc / storage
+```
+
+换 ORM 只动 `repository/jdbc` 这一层，`service` 一行不用改。
+
+## 目录
+
+```
+.
+├─ web/                前端 12 个页面
+│  ├─ index.html       入口，按三块列出全部页面
+│  ├─ login / register / forgot   账号入口
+│  ├─ albums / album-detail / photo / upload / recycle / settings
+│  ├─ admin-categories / admin-users
+│  ├─ api.js           请求封装、提示、格式化
+│  └─ style.css        全部样式
+├─ server/             Spring Boot 后端
+│  ├─ src/main/java/com/shiguang/album/
+│  │  ├─ domain/       实体
+│  │  ├─ repository/   接口 + jdbc 实现
+│  │  ├─ service/      业务与事务
+│  │  ├─ web/          控制器
+│  │  ├─ storage/      存储端口与实现
+│  │  ├─ auth/         会话、密码、拦截器
+│  │  └─ config/       拦截器注册、初始化数据
+│  └─ src/main/resources/schema-h2.sql
+├─ db/mysql-schema.sql MySQL 8 建表脚本
+└─ docs/               需求报告、答辩 PPT、讲稿
+```
+
+## 接口
+
+统一前缀 `/api`，除登录、注册、找回密码外都要会话。
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| POST | `/auth/register` | 注册并直接登录 |
+| POST | `/auth/login` | 登录 |
+| POST | `/auth/logout` | 退出 |
+| GET | `/auth/me` | 当前用户 |
+| PUT | `/auth/profile` | 改昵称 |
+| PUT | `/auth/password` | 改密码 |
+| GET | `/albums` | 我的相册 |
+| POST | `/albums` | 新建相册 |
+| PUT | `/albums/{id}` | 改名/换类别 |
+| DELETE | `/albums/{id}` | 删相册 |
+| PUT | `/albums/{id}/cover` | 设封面 |
+| GET | `/albums/{id}/photos` | 相册内照片，分页 |
+| POST | `/albums/{id}/photos` | 上传（multipart，字段名 `files`） |
+| GET | `/photos/{id}` | 照片详情 |
+| DELETE | `/photos/{id}` | 移入回收站 |
+| POST | `/photos/{id}/restore` | 从回收站恢复 |
+| DELETE | `/photos/{id}/purge` | 彻底删除 |
+| GET | `/recycle` | 回收站列表 |
+| GET | `/photos/{id}/comments` | 评论列表 |
+| POST | `/photos/{id}/comments` | 发评论/回复 |
+| DELETE | `/comments/{id}` | 删评论 |
+| GET | `/categories` | 类别列表 |
+| POST/PUT/DELETE | `/admin/categories` | 类别维护 |
+| GET | `/admin/users` | 用户列表 |
+| PUT | `/admin/users/{id}/status` | 停用/启用 |
+| GET | `/files/**` | 读图片，key 由服务端生成 |
+
+## 数据库
+
+六张表：`t_user`、`t_category`、`t_album`、`t_photo`、`t_comment`、`t_login_log`。
+
+几个刻意的取舍：
+
+- 照片文件不进库，`t_photo` 只存 `file_key` 和 `thumb_key`。3 MB 一张塞 BLOB，备份、迁移、主从同步都会被拖慢。
+- `t_album.photo_count` 是冗余计数，上传时加一、删除时减一。列表页不用 `count(*)`。
+- `t_album.cover_photo_id` 是冗余引用，不加外键，封面照片删了就换一张。
+- 删除是软删：改 `status` 和 `deleted_at`，文件不动；满 30 天才删文件再删记录，顺序不能反。
+
+六张表都到第三范式：一格一个值；单列自增主键，没有部分依赖；类别名只存一份，靠 id 关联。
+
+## 换成 MySQL
+
+1. 执行 `db/mysql-schema.sql`
+2. 改 `server/src/main/resources/application.yml`：
+
+```yaml
+spring:
+  datasource:
+    url: jdbc:mysql://localhost:3306/shiguang_album?useSSL=false&serverTimezone=Asia/Shanghai&characterEncoding=utf8
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    username: root
+    password: 你的密码
+  sql:
+    init:
+      mode: never
+```
+
+3. pom 里 `mysql-connector-j` 的 `optional` 去掉，或者打包时加 `-Pmysql`
+
+## 已知限制
+
+- 上传是一次请求传完，没做分片，也没有断点续传；文件多了会慢。
+- 缩略图在上传时同步生成，大图会让那次请求多等几百毫秒。设计上写的是异步，代码里为了少一个线程池先同步做了。
+- 找回密码没有邮件服务，直接按邮箱重置，只适合演示。
+- 存储只有本地磁盘一个实现，`StoragePort` 留着，接 MinIO 只差一个适配器。
+- 会话存在内存里，重启服务要重新登录。
+
+## 文档
+
+`docs/` 里有需求分析报告、需求答辩 PPT、设计答辩 PPT 和配套讲稿。
+
+## 小组分工
+
+| 成员 | 负责部分 |
+| --- | --- |
+| 毛栋 | 整体与体系结构 |
+| 尤周 | 类模型 |
+| 惠宇 | 注册与登录 |
+| 张凌一 | 上传与状态 |
+| 刘子玉 | 表结构 |
+| 杨宇浩 | 索引与建表 |
+| 李少威 | 界面与部署 |

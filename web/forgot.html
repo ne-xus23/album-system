@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>找回密码 · 拾光相册</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="auth">
+<div class="auth-art">
+  <div class="mosaic">
+    <div style="background-image:url('img/lake.jpg')"></div>
+    <div style="background-image:url('img/ding.jpg')"></div>
+    <div style="background-image:url('img/magnolia.jpg')"></div>
+  </div>
+  <div class="veil"></div>
+  <div class="inner">
+    <div class="bline"><span class="mark">拾</span>拾光相册</div>
+    <div>
+      <h2>密码忘了，<br>照片不会丢。</h2>
+      <p>填注册时的邮箱，设一个新密码就能回到原来的相册。</p>
+    </div>
+    <div class="facts">
+      <div><b>1</b><span>步重置</span></div>
+      <div><b>0</b><span>张照片受影响</span></div>
+      <div><b>7</b><span>天免登录</span></div>
+    </div>
+  </div>
+</div>
+  <div class="auth-main">
+    <div class="auth-form">
+      <div class="eyebrow">Reset</div>
+      <h1>重设密码</h1>
+      <p class="tip">演示版不发邮件，填邮箱和新密码直接重置</p>
+
+      <form id="forgotForm">
+        <div class="field">
+          <label>注册邮箱</label>
+          <div class="with-icon"><i class="ic ic-mail"></i><input class="input" id="email" type="email" placeholder="you@example.com"></div>
+        </div>
+        <div class="field">
+          <label>新密码</label>
+          <div class="with-icon"><i class="ic ic-lock"></i><input class="input" id="pwd" type="password" placeholder="6–32 位"></div>
+        </div>
+        <div class="field">
+          <label>再输一次</label>
+          <div class="with-icon"><i class="ic ic-lock"></i><input class="input" id="pwd2" type="password" placeholder="和新密码一致"></div>
+        </div>
+        <div class="hint err" id="resetHint" style="margin:0 0 10px"></div>
+        <button class="btn btn-primary btn-lg btn-block" type="submit" id="submitBtn">重设密码</button>
+      </form>
+
+      <div class="auth-foot">想起来了？<a href="login.html">回登录页</a></div>
+    </div>
+  </div>
+</div>
+<script src="api.js"></script>
+<script>
+var hint = document.getElementById("resetHint");
+var btn = document.getElementById("submitBtn");
+
+document.getElementById("forgotForm").addEventListener("submit", async function (e) {
+  e.preventDefault();
+  hint.textContent = "";
+  hint.className = "hint err";
+  var email = document.getElementById("email").value.trim();
+  var p1 = document.getElementById("pwd").value;
+  var p2 = document.getElementById("pwd2").value;
+
+  if (!email) { hint.textContent = "邮箱不能空着"; return; }
+  if (p1.length < 6) { hint.textContent = "新密码至少 6 位"; return; }
+  if (p1 !== p2) { hint.textContent = "两次输入不一样"; return; }
+
+  btn.disabled = true;
+  btn.textContent = "提交中…";
+  try {
+    await App.post("/api/auth/forgot", { email: email, newPassword: p1 });
+    hint.className = "hint ok";
+    hint.textContent = "改好了，正在回登录页";
+    setTimeout(function () { location.href = "login.html"; }, 800);
+  } catch (err) {
+    hint.textContent = err.message;
+    btn.disabled = false;
+    btn.textContent = "重设密码";
+  }
+});
+</script>
+</body>
+</html>

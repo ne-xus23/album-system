@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>上传照片 · 拾光相册</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  .dropzone.drag{border-color:var(--accent);background:#F3F8FF}
+  .qitem{display:flex;align-items:center;gap:12px;padding:10px 14px;border-bottom:1px solid var(--line)}
+  .qitem img{width:52px;height:52px;object-fit:cover;border-radius:8px;background:#EEF3FA}
+  .qitem .info{flex:1;min-width:0}
+  .qitem .info b{display:block;font-size:12.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .qitem .info span{font-size:11.5px;color:var(--muted)}
+  .qitem .bar{height:4px;background:#EDF1F7;border-radius:2px;margin-top:6px;overflow:hidden}
+  .qitem .bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
+  .qitem .st{font-size:11.5px;color:var(--muted);white-space:nowrap}
+</style>
+</head>
+<body>
+<aside class="rail">
+  <a class="mark" href="albums.html" title="拾光相册">拾</a>
+  <nav>
+    <a class="it" href="albums.html"><i class="ic ic-grid"></i><span>相册</span></a>
+    <a class="it on" href="upload.html"><i class="ic ic-upload"></i><span>上传</span></a>
+    <a class="it" href="recycle.html"><i class="ic ic-trash"></i><span>回收站</span></a>
+    <div class="sep"></div>
+    <a class="it" href="admin-categories.html"><i class="ic ic-tag"></i><span>类别</span></a>
+    <a class="it" href="admin-users.html"><i class="ic ic-users"></i><span>用户</span></a>
+  </nav>
+  <div class="grow"></div>
+  <div class="foot">
+    <a class="it" href="settings.html"><i class="ic ic-gear"></i><span>设置</span></a>
+    <a class="avatar" href="settings.html" title="我">我</a>
+  </div>
+</aside>
+<div class="shell">
+<header class="topbar">
+  <div class="crumb"><a href="albums.html">我的相册</a><i class="sep">/</i><b>上传照片</b></div>
+  <div class="searchbox">
+    <i class="ic ic-search"></i>
+    <input type="text" placeholder="搜索相册、照片或成员">
+    <kbd>Ctrl K</kbd>
+  </div>
+  <div class="tb-acts"><a class="avatar" href="settings.html">我</a></div>
+</header>
+<main class="page">
+<div class="pagehead">
+  <h1>上传照片</h1>
+  <span class="sub">JPG、PNG、GIF、WEBP，单张不超过 10 MB</span>
+</div>
+
+<div class="upload-layout">
+  <div>
+    <div class="dropzone" id="drop">
+      <div class="ico"><i class="ic ic-upload ic-22"></i></div>
+      <h3>把照片拖到这里</h3>
+      <p>或者点下面的按钮选文件，一次可以选多张</p>
+      <a class="btn btn-primary" href="#" id="pickBtn"><i class="ic ic-folder"></i>选择文件</a>
+      <div class="fmt">支持 JPG、PNG、GIF、WEBP · 单张不超过 10 MB · 服务端自动打包缩略图</div>
+      <input type="file" id="fileInput" multiple accept="image/*" style="display:none">
+    </div>
+
+    <div class="card filelist" id="fileCard" style="display:none">
+      <div class="head">
+        <span id="qHead">已选 0 个文件</span>
+        <span class="end" id="qState"></span>
+      </div>
+      <div id="queue"></div>
+      <div class="foot">
+        <a class="btn btn-sm" href="#" id="clearBtn">清空</a>
+        <span class="subtle" style="font-size:11.5px">关掉页面选好的文件就没了，重新选一次</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="stack">
+    <div class="card">
+      <div class="hd">放进哪个相册</div>
+      <div class="bd">
+        <div class="field" style="margin-bottom:8px">
+          <label>目标相册</label>
+          <select class="input sm" id="albumSel"></select>
+        </div>
+        <div class="field" style="margin-bottom:0">
+          <a href="#" id="newAlbumLink" style="font-size:12px">+ 新建一本相册</a>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="hd">规则</div>
+      <div class="bd" style="font-size:12px;color:var(--ink-2);line-height:1.9">
+        先校验格式和大小，不合格的不进循环；<br>
+        合格的逐个落盘、写记录、更新相册张数；<br>
+        失败的名字和原因会列出来，不含糊。
+      </div>
+    </div>
+
+    <button class="btn btn-primary btn-lg btn-block" id="startBtn">开始上传</button>
+    <p class="subtle" style="font-size:11.5px;text-align:center" id="tipLine">还没选文件</p>
+  </div>
+</div>
+</main>
+<footer class="footer">
+  <span>拾光相册 · 电子相册系统</span>
+  <span class="sp">·</span>
+  <span>照片落在 data/uploads，库里只存 key</span>
+  <span class="end">v2.0</span>
+</footer>
+</div>
+<script src="api.js"></script>
+<script>
+(async function () {
+  var me = await App.initShell();
+  if (!me) return;
+
+  var chosen = [];
+  var albumId = Number(new URLSearchParams(location.search).get("album")) || 0;
+  var uploading = false;
+
+  function paintQueue() {
+    var card = document.getElementById("fileCard");
+    var box = document.getElementById("queue");
+    if (!chosen.length) {
+      card.style.display = "none";
+      document.getElementById("tipLine").textContent = "还没选文件";
+      return;
+    }
+    card.style.display = "";
+    var total = chosen.reduce(function (s, f) { return s + f.size; }, 0);
+    document.getElementById("qHead").textContent = "已选 " + chosen.length + " 个文件 · " + App.size(total);
+    box.innerHTML = chosen.map(function (f, i) {
+      return '<div class="qitem">'
+        + '<img src="' + f._url + '" alt="">'
+        + '<div class="info"><b>' + App.esc(f.name) + '</b><span>' + App.size(f.size) + '</span>'
+        + '<div class="bar"><i id="bar' + i + '"></i></div></div>'
+        + '<span class="st" id="st' + i + '">待上传</span></div>';
+    }).join("");
+    document.getElementById("tipLine").textContent = chosen.length + " 个文件，" + App.size(total);
+  }
+
+  function addFiles(files) {
+    Array.prototype.forEach.call(files, function (f) {
+      if (!/^image\//.test(f.type)) { App.toast(f.name + " 不是图片，跳过"); return; }
+      if (f.size > 10 * 1024 * 1024) { App.toast(f.name + " 超过 10 MB，跳过"); return; }
+      f._url = URL.createObjectURL(f);
+      chosen.push(f);
+    });
+    paintQueue();
+  }
+
+  document.getElementById("pickBtn").onclick = function (e) {
+    e.preventDefault();
+    document.getElementById("fileInput").click();
+  };
+  document.getElementById("fileInput").onchange = function (e) {
+    addFiles(e.target.files);
+    e.target.value = "";
+  };
+  document.getElementById("clearBtn").onclick = function (e) {
+    e.preventDefault();
+    chosen = [];
+    paintQueue();
+  };
+
+  var drop = document.getElementById("drop");
+  ["dragenter", "dragover"].forEach(function (ev) {
+    drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add("drag"); });
+  });
+  ["dragleave", "drop"].forEach(function (ev) {
+    drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove("drag"); });
+  });
+  drop.addEventListener("drop", function (e) {
+    if (e.dataTransfer && e.dataTransfer.files) addFiles(e.dataTransfer.files);
+  });
+
+  document.getElementById("startBtn").onclick = function () {
+    if (uploading) return;
+    if (!chosen.length) { App.toast("先选几张照片"); return; }
+    if (!albumId) { App.toast("先选一本相册"); return; }
+    doUpload();
+  };
+
+  function doUpload() {
+    uploading = true;
+    var btn = document.getElementById("startBtn");
+    btn.disabled = true;
+    btn.textContent = "上传中…";
+
+    var fd = new FormData();
+    chosen.forEach(function (f) { fd.append("files", f, f.name); });
+
+    var xhr = new XMLHttpRequest();
+    xhr.open("POST", "/api/albums/" + albumId + "/photos");
+    xhr.withCredentials = true;
+
+    xhr.upload.onprogress = function (e) {
+      if (!e.lengthComputable) return;
+      var pct = Math.round(e.loaded / e.total * 100);
+      chosen.forEach(function (f, i) {
+        var bar = document.getElementById("bar" + i);
+        var st = document.getElementById("st" + i);
+        if (bar) bar.style.width = pct + "%";
+        if (st) st.textContent = pct + "%";
+      });
+      document.getElementById("qState").textContent = pct + "%";
+    };
+
+    xhr.onload = function () {
+      uploading = false;
+      btn.disabled = false;
+      btn.textContent = "开始上传";
+      var json = null;
+      try { json = JSON.parse(xhr.responseText); } catch (e) {}
+      if (xhr.status === 401) { location.href = "login.html"; return; }
+      if (!json || json.code !== 0) {
+        document.getElementById("qState").textContent = "失败";
+        App.toast((json && json.message) || "上传失败");
+        return;
+      }
+      var d = json.data;
+      chosen.forEach(function (f, i) {
+        var st = document.getElementById("st" + i);
+        var bar = document.getElementById("bar" + i);
+        var fail = d.failures.filter(function (x) { return x.name === f.name; })[0];
+        if (fail) {
+          if (st) { st.textContent = fail.reason; st.style.color = "#C0392B"; }
+          if (bar) bar.style.background = "#E2A6A0";
+        } else {
+          if (st) { st.textContent = "已完成"; st.style.color = "#1F7A4D"; }
+          if (bar) { bar.style.width = "100%"; bar.style.background = "#1F7A4D"; }
+        }
+      });
+      document.getElementById("qState").textContent = "成功 " + d.success + " 张，失败 " + d.failed + " 张";
+      App.toast("传完 " + d.success + " 张", true);
+      setTimeout(function () {
+        location.href = "album-detail.html?id=" + albumId;
+      }, 900);
+    };
+
+    xhr.onerror = function () {
+      uploading = false;
+      btn.disabled = false;
+      btn.textContent = "开始上传";
+      App.toast("网络断了，稍后再试");
+    };
+
+    xhr.send(fd);
+  }
+
+  try {
+    var albums = await App.get("/api/albums");
+    var sel = document.getElementById("albumSel");
+    if (!albums.length) {
+      sel.innerHTML = '<option value="">还没有相册</option>';
+      App.toast("先建一本相册再传");
+    } else {
+      sel.innerHTML = albums.map(function (a) {
+        return '<option value="' + a.id + '"' + (a.id === albumId ? " selected" : "") + '>' + App.esc(a.name) + '（' + a.photoCount + ' 张）</option>';
+      }).join("");
+      albumId = Number(sel.value);
+    }
+    sel.onchange = function () { albumId = Number(sel.value); };
+
+    document.getElementById("newAlbumLink").onclick = async function (e) {
+      e.preventDefault();
+      var name = prompt("新相册叫什么", "未命名相册");
+      if (!name) return;
+      try {
+        var a = await App.post("/api/albums", { name: name.trim(), categoryId: null });
+        await App.toast("建好了，已经选中", true);
+        sel.insertAdjacentHTML("afterbegin", '<option value="' + a.id + '">' + App.esc(a.name) + '（0 张）</option>');
+        sel.value = String(a.id);
+        albumId = a.id;
+      } catch (err) { App.toast(err.message); }
+    };
+  } catch (e) {
+    App.toast(e.message);
+  }
+})();
+</script>
+</body>
+</html>

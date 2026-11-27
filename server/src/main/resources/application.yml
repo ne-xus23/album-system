@@ -1,0 +1,49 @@
+server:
+  port: 8080
+  servlet:
+    session:
+      timeout: 7d
+      cookie:
+        http-only: true
+        same-site: lax
+
+spring:
+  application:
+    name: album-server
+  datasource:
+    # 演示环境：H2 文件库，MySQL 兼容模式，免安装
+    url: jdbc:h2:file:./data/album;MODE=MySQL;DATABASE_TO_LOWER=TRUE;AUTO_SERVER=TRUE
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:schema-h2.sql
+      continue-on-error: false
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 60MB
+  jackson:
+    date-format: yyyy-MM-dd HH:mm:ss
+    time-zone: GMT+8
+    default-property-inclusion: non_null
+  web:
+    resources:
+      cache:
+        period: 0
+
+album:
+  storage:
+    root: ./data/uploads
+  upload:
+    max-bytes: 10485760
+    allowed: jpg,jpeg,png,gif,webp
+    thumb-width: 480
+  cleanup:
+    days: 30
+    cron: "0 30 3 * * *"
+  seed:
+    admin-email: admin@shiguang.local
+    admin-password: admin123

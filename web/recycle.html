@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>回收站 · 拾光相册</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<aside class="rail">
+  <a class="mark" href="albums.html" title="拾光相册">拾</a>
+  <nav>
+    <a class="it" href="albums.html"><i class="ic ic-grid"></i><span>相册</span></a>
+    <a class="it" href="upload.html"><i class="ic ic-upload"></i><span>上传</span></a>
+    <a class="it on" href="recycle.html"><i class="ic ic-trash"></i><span>回收站</span></a>
+    <div class="sep"></div>
+    <a class="it" href="admin-categories.html"><i class="ic ic-tag"></i><span>类别</span></a>
+    <a class="it" href="admin-users.html"><i class="ic ic-users"></i><span>用户</span></a>
+  </nav>
+  <div class="grow"></div>
+  <div class="foot">
+    <a class="it" href="settings.html"><i class="ic ic-gear"></i><span>设置</span></a>
+    <a class="avatar" href="settings.html" title="我">我</a>
+  </div>
+</aside>
+<div class="shell">
+<header class="topbar">
+  <div class="crumb"><a href="albums.html">我的相册</a><i class="sep">/</i><b>回收站</b></div>
+  <div class="searchbox">
+    <i class="ic ic-search"></i>
+    <input type="text" placeholder="搜索相册、照片或成员">
+    <kbd>Ctrl K</kbd>
+  </div>
+  <div class="tb-acts"><a class="btn btn-primary btn-sm" href="upload.html"><i class="ic ic-plus"></i>上传</a><a class="avatar" href="settings.html">我</a></div>
+</header>
+<main class="page">
+<div class="pagehead">
+  <h1>回收站</h1>
+  <span class="sub">删掉的照片先放这儿，30 天后由定时任务真删</span>
+</div>
+
+<div class="note" style="margin-bottom:14px">
+  <i class="ic ic-shield"></i>
+  <span>回收站里的照片不再计入相册张数。恢复之后回到原来的相册，位置不变。彻底删除会连文件一起删掉，删了找不回。</span>
+</div>
+
+<div class="tablecard">
+  <table>
+    <thead><tr>
+      <th>文件</th><th>原相册</th><th class="r">大小</th><th>删除时间</th><th>剩余</th><th>操作</th>
+    </tr></thead>
+    <tbody id="rows">
+      <tr><td colspan="6" style="padding:32px;text-align:center;color:var(--muted)">正在读…</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<div class="pager" id="pager"></div>
+</main>
+<footer class="footer">
+  <span>拾光相册 · 电子相册系统</span>
+  <span class="sp">·</span>
+  <span>每天 03:30 扫一遍，过期的自动清理</span>
+  <span class="end">v2.0</span>
+</footer>
+</div>
+<script src="api.js"></script>
+<script>
+(async function () {
+  var me = await App.initShell();
+  if (!me) return;
+
+  var page = 1;
+  var size = 10;
+
+  function daysLeft(deletedAt) {
+    if (!deletedAt) return 30;
+    var t = new Date(String(deletedAt).replace(" ", "T")).getTime();
+    var days = 30 - Math.floor((Date.now() - t) / 86400000);
+    return Math.max(0, days);
+  }
+
+  function rowHtml(p) {
+    var left = daysLeft(p.deletedAt);
+    var pct = Math.max(4, Math.round(left / 30 * 100));
+    var warn = left <= 7 ? " warn" : "";
+    return '<tr>'
+      + '<td><div class="mediacell"><img class="th" src="' + (p.thumbUrl || p.url) + '" alt="">'
+      + '<div class="tx"><b>' + App.esc(p.originalName) + '</b><span>' + (p.width || "?") + '×' + (p.height || "?") + ' · ' + App.size(p.sizeBytes) + '</span></div></div></td>'
+      + '<td>' + App.esc(p.albumName || "已删除的相册") + '</td>'
+      + '<td class="r">' + App.size(p.sizeBytes) + '</td>'
+      + '<td>' + App.esc(p.deletedAt || "") + '</td>'
+      + '<td style="width:118px"><div class="remain"><span>还剩 ' + left + ' 天</span>'
+      + '<div class="bar"><i class="' + warn + '" style="width:' + pct + '%"></i></div></div></td>'
+      + '<td><div class="ops"><a href="#" data-restore="' + p.id + '">恢复</a>'
+      + '<a class="del" href="#" data-purge="' + p.id + '">彻底删除</a></div></td></tr>';
+  }
+
+  function render(r) {
+    var box = document.getElementById("rows");
+    box.innerHTML = r.items.length ? r.items.map(rowHtml).join("")
+      : '<tr><td colspan="6" style="padding:56px;text-align:center;color:var(--muted)">回收站是空的</td></tr>';
+
+    box.querySelectorAll("[data-restore]").forEach(function (a) {
+      a.onclick = async function (e) {
+        e.preventDefault();
+        try {
+          await App.post("/api/photos/" + a.dataset.restore + "/restore");
+          App.toast("回到原来的相册了", true);
+          await load();
+        } catch (err) { App.toast(err.message); }
+      };
+    });
+    box.querySelectorAll("[data-purge]").forEach(function (a) {
+      a.onclick = async function (e) {
+        e.preventDefault();
+        if (!confirm("彻底删掉？文件和记录都会删除，找不回来。")) return;
+        try {
+          await App.del("/api/photos/" + a.dataset.purge + "/purge");
+          App.toast("删掉了", true);
+          await load();
+        } catch (err) { App.toast(err.message); }
+      };
+    });
+
+    var totalPage = Math.max(1, Math.ceil(r.total / r.size));
+    var pager = document.getElementById("pager");
+    pager.innerHTML = '<span class="pg" id="prev">上一页</span><span class="pg on">' + r.page + '</span>'
+      + '<span class="pg" id="next">下一页</span><span class="of">第 ' + r.page + ' 页 / 共 ' + totalPage + ' 页 · 共 ' + r.total + ' 张</span>';
+    document.getElementById("prev").onclick = function () { if (page > 1) { page--; load(); } };
+    document.getElementById("next").onclick = function () { if (page < totalPage) { page++; load(); } };
+  }
+
+  async function load() {
+    var r = await App.get("/api/recycle?page=" + page + "&size=" + size);
+    render(r);
+  }
+
+  try { await load(); }
+  catch (e) { App.fail(document.getElementById("rows"), e); }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>用户管理 · 拾光相册</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<aside class="rail">
+  <a class="mark" href="albums.html" title="拾光相册">拾</a>
+  <nav>
+    <a class="it" href="albums.html"><i class="ic ic-grid"></i><span>相册</span></a>
+    <a class="it" href="upload.html"><i class="ic ic-upload"></i><span>上传</span></a>
+    <a class="it" href="recycle.html"><i class="ic ic-trash"></i><span>回收站</span></a>
+    <div class="sep"></div>
+    <a class="it" href="admin-categories.html"><i class="ic ic-tag"></i><span>类别</span></a>
+    <a class="it on" href="admin-users.html"><i class="ic ic-users"></i><span>用户</span></a>
+  </nav>
+  <div class="grow"></div>
+  <div class="foot">
+    <a class="it" href="settings.html"><i class="ic ic-gear"></i><span>设置</span></a>
+    <a class="avatar" href="settings.html" title="我">我</a>
+  </div>
+</aside>
+<div class="shell">
+<header class="topbar">
+  <div class="crumb"><b>后台</b><i class="sep">/</i><b>用户管理</b></div>
+  <div class="searchbox">
+    <i class="ic ic-search"></i>
+    <input type="text" id="q" placeholder="按昵称或邮箱找">
+    <kbd>Ctrl K</kbd>
+  </div>
+  <div class="tb-acts"><a class="avatar" href="settings.html">我</a></div>
+</header>
+<main class="page">
+<div class="pagehead">
+  <h1>用户管理</h1>
+  <span class="sub">停用只改状态，照片和相册都还在</span>
+  <div class="end"><a class="btn btn-sm" href="admin-categories.html"><i class="ic ic-tag ic-s"></i>去类别管理</a></div>
+</div>
+
+<div class="tabs" style="margin-bottom:16px">
+  <a href="admin-categories.html">类别管理<span class="n" id="tabCat">0</span></a>
+  <a class="on" href="admin-users.html">用户管理<span class="n" id="tabUser">0</span></a>
+</div>
+
+<div class="stats">
+  <div class="s accent"><b id="stAll">0</b><span>注册用户</span></div>
+  <div class="s"><b id="stOk">0</b><span>状态正常</span></div>
+  <div class="s"><b id="stOff">0</b><span>已停用</span></div>
+  <div class="s"><b id="stAdmin">0</b><span>管理员</span></div>
+</div>
+
+<div class="tablecard" style="margin-top:16px">
+  <table>
+    <thead><tr>
+      <th>用户</th><th>邮箱</th><th>角色</th><th>状态</th><th>注册时间</th><th>操作</th>
+    </tr></thead>
+    <tbody id="rows">
+      <tr><td colspan="6" style="padding:32px;text-align:center;color:var(--muted)">正在读…</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<div class="pager" id="pager"></div>
+</main>
+<footer class="footer">
+  <span>拾光相册 · 电子相册系统</span>
+  <span class="sp">·</span>
+  <span>被停用的账号登录时会被拦下，提示联系管理员</span>
+  <span class="end">v2.0</span>
+</footer>
+</div>
+<script src="api.js"></script>
+<script>
+(async function () {
+  var me = await App.initShell();
+  if (!me) return;
+  if (!me.admin) {
+    App.fail(document.getElementById("rows"), new Error("只有管理员能进这里"));
+    return;
+  }
+
+  var page = 1;
+  var size = 20;
+  var keyword = "";
+  var timer = null;
+
+  function rowHtml(u) {
+    var isMe = u.id === me.id;
+    return '<tr>'
+      + '<td><div class="mediacell"><span class="avatar" style="width:30px;height:30px;font-size:12px">'
+      + App.esc(App.avatarChar(u.nickname)) + '</span>'
+      + '<div class="tx"><b>' + App.esc(u.nickname) + (isMe ? '（你）' : '') + '</b><span>#' + u.id + '</span></div></div></td>'
+      + '<td>' + App.esc(u.email) + '</td>'
+      + '<td>' + (u.admin ? '<span class="chip blue">管理员</span>' : '普通用户') + '</td>'
+      + '<td>' + (u.status === 1 ? '<span class="chip ok">正常</span>' : '<span class="chip warn">已停用</span>') + '</td>'
+      + '<td>' + App.esc(App.date(u.createdAt)) + '</td>'
+      + '<td>' + (isMe ? '<span class="subtle" style="font-size:12px">不能改自己</span>'
+        : '<div class="ops"><a href="#" data-toggle="' + u.id + '" data-status="' + u.status + '">'
+        + (u.status === 1 ? "停用" : "启用") + '</a></div>') + '</td></tr>';
+  }
+
+  function render(r) {
+    var rows = document.getElementById("rows");
+    rows.innerHTML = r.items.length ? r.items.map(rowHtml).join("")
+      : '<tr><td colspan="6" style="padding:48px;text-align:center;color:var(--muted)">没找到用户</td></tr>';
+
+    rows.querySelectorAll("[data-toggle]").forEach(function (a) {
+      a.onclick = async function (e) {
+        e.preventDefault();
+        var next = Number(a.dataset.status) === 1 ? 0 : 1;
+        if (!confirm(next === 0 ? "停用这个账号？" : "恢复这个账号？")) return;
+        try {
+          await App.put("/api/admin/users/" + a.dataset.toggle + "/status", { status: next });
+          App.toast(next === 0 ? "已停用" : "已恢复", true);
+          await load();
+        } catch (err) { App.toast(err.message); }
+      };
+    });
+
+    document.getElementById("tabUser").textContent = r.total;
+    var totalPage = Math.max(1, Math.ceil(r.total / r.size));
+    var pager = document.getElementById("pager");
+    pager.innerHTML = '<span class="pg" id="prev">上一页</span><span class="pg on">' + r.page + '</span>'
+      + '<span class="pg" id="next">下一页</span><span class="of">第 ' + r.page + ' 页 / 共 ' + totalPage + ' 页 · 共 ' + r.total + ' 人</span>';
+    document.getElementById("prev").onclick = function () { if (page > 1) { page--; load(); } };
+    document.getElementById("next").onclick = function () { if (page < totalPage) { page++; load(); } };
+  }
+
+  async function load() {
+    var r = await App.get("/api/admin/users?page=" + page + "&size=" + size + "&keyword=" + encodeURIComponent(keyword));
+    render(r);
+  }
+
+  document.getElementById("q").addEventListener("input", function (e) {
+    clearTimeout(timer);
+    keyword = e.target.value.trim();
+    timer = setTimeout(function () { page = 1; load(); }, 260);
+  });
+
+  try {
+    var all = await App.get("/api/admin/users?page=1&size=50");
+    document.getElementById("stAll").textContent = all.total;
+    document.getElementById("stOk").textContent = all.items.filter(function (u) { return u.status === 1; }).length;
+    document.getElementById("stOff").textContent = all.items.filter(function (u) { return u.status !== 1; }).length;
+    document.getElementById("stAdmin").textContent = all.items.filter(function (u) { return u.admin; }).length;
+
+    var cats = await App.get("/api/categories");
+    document.getElementById("tabCat").textContent = cats.length;
+
+    await load();
+  } catch (e) {
+    App.fail(document.getElementById("rows"), e);
+  }
+})();
+</script>
+</body>
+</html>

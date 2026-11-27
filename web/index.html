@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>拾光相册 · 电子相册系统</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="hub">
+  <div class="box">
+    <div class="top">
+      <div>
+        <h1>拾光相册 · <span>电子相册系统</span></h1>
+        <p class="lead">注册登录之后就能建相册、传照片、写评论、从回收站捞回来。下面是全部页面，按权限分成三块。</p>
+      </div>
+      <div class="tagp">南京师范大学 · 面向对象设计<br>第四小组</div>
+    </div>
+
+    <div style="display:flex;align-items:center;gap:10px;margin:18px 0 6px">
+      <a class="btn btn-primary" href="albums.html" id="enterBtn">进入我的相册</a>
+      <a class="btn" href="login.html" id="loginBtn">登录</a>
+      <a class="btn btn-ghost" href="register.html" id="regBtn">注册</a>
+      <span class="subtle" id="whoAmI" style="font-size:12px;margin-left:4px"></span>
+    </div>
+
+    <div class="stack">
+    <div class="zn">
+      <div class="mk">
+        <span class="id">01</span>
+        <h2><i class="ic ic-photo"></i>用户空间</h2>
+        <p>登录后的主路径，从相册列表一路到单张照片。上传、回收站、账号设置从侧栏随时进出。</p>
+      </div>
+      <div class="tg c3">
+        <a class="tile lead" href="albums.html"><b>我的相册</b><span>一级 · 列表、类别、统计</span></a>
+        <a class="tile" href="album-detail.html"><b>相册详情</b><span>二级 · 照片墙、分页</span></a>
+        <a class="tile" href="photo.html"><b>照片详情</b><span>三级 · 大图、参数、评论</span></a>
+        <a class="tile" href="upload.html"><b>上传照片</b><span>多选、校验、队列</span></a>
+        <a class="tile" href="recycle.html"><b>回收站</b><span>30 天保留，可恢复</span></a>
+        <a class="tile" href="settings.html"><b>账号设置</b><span>资料、密码</span></a>
+      </div>
+    </div>
+    <div class="zn">
+      <div class="mk">
+        <span class="id">02</span>
+        <h2><i class="ic ic-shield"></i>管理后台</h2>
+        <p>只有管理员能进。普通账号访问接口会拿到 403，侧栏里这两个入口也是藏起来的。</p>
+      </div>
+      <div class="tg c2">
+        <a class="tile" href="admin-categories.html"><b>类别管理</b><span>增删改、排序</span></a>
+        <a class="tile" href="admin-users.html"><b>用户管理</b><span>列表、停用、启用</span></a>
+      </div>
+    </div>
+    <div class="zn">
+      <div class="mk">
+        <span class="id">03</span>
+        <h2><i class="ic ic-user"></i>账号入口</h2>
+        <p>没有会话时先落在这里。密码忘了走邮箱重置，不用先登录。</p>
+      </div>
+      <div class="tg c3">
+        <a class="tile" href="login.html"><b>登录</b><span>邮箱 + 密码</span></a>
+        <a class="tile" href="register.html"><b>注册</b><span>四项校验，实时提示</span></a>
+        <a class="tile" href="forgot.html"><b>找回密码</b><span>邮箱直接重置</span></a>
+      </div>
+    </div>
+    </div>
+
+    <div class="foot">
+      <span>管理员</span><code>admin@shiguang.local / admin123</code>
+      <span>普通账号</span><code>自己注册一个就能用</code>
+    </div>
+  </div>
+</div>
+<script src="api.js"></script>
+<script>
+App.me().then(function (u) {
+  document.getElementById("whoAmI").textContent = "已登录：" + u.nickname;
+  document.getElementById("loginBtn").style.display = "none";
+  document.getElementById("regBtn").style.display = "none";
+  document.getElementById("enterBtn").textContent = "继续 · " + u.nickname;
+}).catch(function () {
+  document.getElementById("enterBtn").textContent = "先登录才能进";
+  document.getElementById("enterBtn").href = "login.html";
+});
+</script>
+</body>
+</html>

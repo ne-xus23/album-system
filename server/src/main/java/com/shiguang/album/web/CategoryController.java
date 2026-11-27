@@ -1,0 +1,51 @@
+package com.shiguang.album.web;
+
+import com.shiguang.album.auth.SessionUid;
+import com.shiguang.album.common.ApiResponse;
+import com.shiguang.album.domain.Category;
+import com.shiguang.album.service.CategoryService;
+import com.shiguang.album.web.dto.Reqs;
+import jakarta.servlet.http.HttpSession;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+
+@RestController
+@RequestMapping("/api")
+public class CategoryController {
+
+    private final CategoryService categories;
+
+    public CategoryController(CategoryService categories) {
+        this.categories = categories;
+    }
+
+    @GetMapping("/categories")
+    public ApiResponse<List<Category>> list(HttpSession session) {
+        SessionUid.of(session);
+        return ApiResponse.ok(categories.list());
+    }
+
+    @PostMapping("/admin/categories")
+    public ApiResponse<Category> create(@RequestBody Reqs.CategoryBody body) {
+        return ApiResponse.ok(categories.create(body.name(), body.sortNo() == null ? 0 : body.sortNo()));
+    }
+
+    @PutMapping("/admin/categories/{id}")
+    public ApiResponse<Category> rename(@PathVariable long id, @RequestBody Reqs.CategoryBody body) {
+        return ApiResponse.ok(categories.rename(id, body.name(), body.sortNo() == null ? 0 : body.sortNo()));
+    }
+
+    @DeleteMapping("/admin/categories/{id}")
+    public ApiResponse<Void> delete(@PathVariable long id) {
+        categories.delete(id);
+        return ApiResponse.ok();
+    }
+}

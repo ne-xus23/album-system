@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>照片详情 · 拾光相册</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<aside class="rail">
+  <a class="mark" href="albums.html" title="拾光相册">拾</a>
+  <nav>
+    <a class="it on" href="albums.html"><i class="ic ic-grid"></i><span>相册</span></a>
+    <a class="it" href="upload.html"><i class="ic ic-upload"></i><span>上传</span></a>
+    <a class="it" href="recycle.html"><i class="ic ic-trash"></i><span>回收站</span></a>
+    <div class="sep"></div>
+    <a class="it" href="admin-categories.html"><i class="ic ic-tag"></i><span>类别</span></a>
+    <a class="it" href="admin-users.html"><i class="ic ic-users"></i><span>用户</span></a>
+  </nav>
+  <div class="grow"></div>
+  <div class="foot">
+    <a class="it" href="settings.html"><i class="ic ic-gear"></i><span>设置</span></a>
+    <a class="avatar" href="settings.html" title="我">我</a>
+  </div>
+</aside>
+<div class="shell">
+<header class="topbar">
+  <div class="crumb"><a href="albums.html">我的相册</a><i class="sep">/</i><a id="crumbAlbum" href="albums.html">相册</a><i class="sep">/</i><b>照片</b></div>
+  <div class="searchbox">
+    <i class="ic ic-search"></i>
+    <input type="text" placeholder="搜索相册、照片或成员">
+    <kbd>Ctrl K</kbd>
+  </div>
+  <div class="tb-acts"><a class="btn btn-primary btn-sm" href="upload.html"><i class="ic ic-plus"></i>上传</a><a class="avatar" href="settings.html">我</a></div>
+</header>
+<main class="page">
+<div class="photo-layout">
+  <div>
+    <div class="stage">
+      <div class="topstrip">
+        <span id="albumName">相册</span><span style="opacity:.4">·</span><span id="shotDate">—</span>
+        <span class="num" id="indexNum"></span>
+      </div>
+      <div class="imgwrap"><img id="bigImg" src="" alt=""></div>
+      <a class="navb l" href="#" id="prevBtn"><i class="ic ic-left"></i></a>
+      <a class="navb r" href="#" id="nextBtn"><i class="ic ic-right"></i></a>
+    </div>
+
+    <div class="exif">
+      <div class="e"><span>尺寸</span><b id="exSize">—</b></div>
+      <div class="e"><span>文件</span><b id="exName">—</b></div>
+      <div class="e"><span>大小</span><b id="exBytes">—</b></div>
+      <div class="e"><span>上传时间</span><b id="exTime">—</b></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="panel-sec">
+      <h2 id="title" style="font-size:15px;line-height:1.4;word-break:break-all">照片</h2>
+      <div class="meta" style="margin-bottom:10px">
+        <span class="chip ok"><span class="dotb"></span>正常</span>
+        <span class="chip line" id="cmtChip">0 条评论</span>
+      </div>
+      <div class="owner">
+        <span class="avatar">我</span>
+        <div class="who"><b id="ownerName">我</b><span id="ownerTime">—</span></div>
+        <div style="margin-left:auto;display:flex;gap:6px">
+          <a class="iconbtn" href="#" id="downloadBtn" title="下载原图"><i class="ic ic-download"></i></a>
+          <a class="iconbtn" href="#" id="trashBtn" title="移入回收站"><i class="ic ic-trash"></i></a>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel-sec">
+      <h3 style="font-size:12px;color:var(--muted);font-weight:500;letter-spacing:.5px;margin-bottom:6px">信 息</h3>
+      <div class="kvlist">
+        <div class="kv"><span>所属相册</span><b><a id="albumLink" href="albums.html">—</a></b></div>
+        <div class="kv"><span>状态</span><b id="kvStatus">正常</b></div>
+        <div class="kv"><span>评论</span><b id="kvCmt">0 条</b></div>
+        <div class="kv"><span>编号</span><b id="kvId">—</b></div>
+      </div>
+    </div>
+
+    <div class="panel-sec">
+      <h3 style="font-size:12px;color:var(--muted);font-weight:500;letter-spacing:.5px;margin-bottom:4px">评 论 · <span id="cmtCount">0</span></h3>
+      <div id="cmtList"></div>
+      <div class="cform">
+        <input class="input" id="cmtInput" placeholder="说点什么…" maxlength="500">
+        <button class="btn btn-primary" id="cmtSend">发送</button>
+      </div>
+      <div class="hint" id="cmtHint" style="margin-top:6px;font-size:11.5px"></div>
+    </div>
+  </div>
+</div>
+</main>
+<footer class="footer">
+  <span>拾光相册 · 电子相册系统</span>
+  <span class="sp">·</span>
+  <span>评论只有一层，回复挂在主楼下面</span>
+  <span class="end">v2.0</span>
+</footer>
+</div>
+<script src="api.js"></script>
+<script>
+(async function () {
+  var me = await App.initShell();
+  if (!me) return;
+
+  var qs = new URLSearchParams(location.search);
+  var photoId = Number(qs.get("id"));
+  var albumId = Number(qs.get("album")) || 0;
+  if (!photoId) { location.href = "albums.html"; return; }
+
+  var photo = null;
+  var siblings = [];
+  var replyTo = null;
+
+  async function loadPhoto() {
+    photo = await App.get("/api/photos/" + photoId);
+    albumId = photo.albumId;
+
+    document.getElementById("bigImg").src = photo.url;
+    document.getElementById("title").textContent = photo.originalName;
+    document.title = photo.originalName + " · 拾光相册";
+    document.getElementById("albumName").textContent = photo.albumName || "相册";
+    document.getElementById("crumbAlbum").textContent = photo.albumName || "相册";
+    document.getElementById("crumbAlbum").href = "album-detail.html?id=" + albumId;
+    document.getElementById("albumLink").textContent = photo.albumName || "相册";
+    document.getElementById("albumLink").href = "album-detail.html?id=" + albumId;
+    document.getElementById("shotDate").textContent = photo.createdAt || "";
+    document.getElementById("exSize").textContent = (photo.width || "?") + " × " + (photo.height || "?");
+    document.getElementById("exName").textContent = photo.originalName;
+    document.getElementById("exBytes").textContent = App.size(photo.sizeBytes);
+    document.getElementById("exTime").textContent = photo.createdAt || "";
+    document.getElementById("ownerName").textContent = photo.ownerNickname;
+    document.getElementById("ownerTime").textContent = "上传于 " + (photo.createdAt || "");
+    document.getElementById("kvId").textContent = "#" + photo.id;
+    document.getElementById("downloadBtn").href = photo.url;
+    document.getElementById("downloadBtn").setAttribute("download", photo.originalName);
+    document.getElementById("cmtChip").textContent = photo.commentCount + " 条评论";
+    document.getElementById("kvCmt").textContent = photo.commentCount + " 条";
+    document.getElementById("cmtCount").textContent = photo.commentCount;
+
+    if (!photo.mine) {
+      document.getElementById("trashBtn").style.display = "none";
+    }
+
+    await loadSiblings();
+    await loadComments();
+  }
+
+  async function loadSiblings() {
+    if (!albumId) return;
+    try {
+      var r = await App.get("/api/albums/" + albumId + "/photos?page=1&size=60");
+      siblings = r.items;
+      var idx = siblings.findIndex(function (p) { return p.id === photoId; });
+      document.getElementById("indexNum").textContent = (idx >= 0 ? (idx + 1) : "?") + " / " + r.total;
+      document.getElementById("prevBtn").onclick = function (e) {
+        e.preventDefault();
+        if (idx > 0) location.href = "photo.html?id=" + siblings[idx - 1].id + "&album=" + albumId;
+      };
+      document.getElementById("nextBtn").onclick = function (e) {
+        e.preventDefault();
+        if (idx >= 0 && idx < siblings.length - 1) location.href = "photo.html?id=" + siblings[idx + 1].id + "&album=" + albumId;
+      };
+    } catch (e) { /* 相册读不到就不显示序号 */ }
+  }
+
+  function cmtHtml(c, isReply) {
+    var mine = c.userId === me.id;
+    return '<div class="comment" style="' + (isReply ? "margin-left:34px" : "") + '">'
+      + '<span class="avatar gray">' + App.esc(App.avatarChar(c.nickname)) + '</span>'
+      + '<div class="c"><div class="n">' + App.esc(c.nickname) + '<em>' + App.esc(App.day(c.createdAt)) + '</em></div>'
+      + '<p style="white-space:pre-wrap">' + App.esc(c.content) + '</p>'
+      + '<div style="display:flex;gap:10px;margin-top:3px">'
+      + (isReply ? "" : '<a href="#" data-reply="' + c.id + '" style="font-size:11.5px;color:var(--muted)">回复</a>')
+      + (mine || me.admin ? '<a href="#" data-delc="' + c.id + '" style="font-size:11.5px;color:var(--muted)">删除</a>' : "")
+      + '</div></div></div>';
+  }
+
+  async function loadComments() {
+    var list = await App.get("/api/photos/" + photoId + "/comments");
+    var tops = list.filter(function (c) { return c.parentId == null; });
+    var html = "";
+    tops.forEach(function (t) {
+      html += cmtHtml(t, false);
+      list.filter(function (c) { return c.parentId === t.id; }).forEach(function (r) {
+        html += cmtHtml(r, true);
+      });
+    });
+    var box = document.getElementById("cmtList");
+    box.innerHTML = html || '<div style="color:var(--muted);font-size:12.5px;padding:6px 0 10px">还没有人说话</div>';
+
+    box.querySelectorAll("[data-delc]").forEach(function (a) {
+      a.onclick = async function (e) {
+        e.preventDefault();
+        if (!confirm("删掉这条评论？")) return;
+        try {
+          await App.del("/api/comments/" + a.dataset.delc);
+          App.toast("删了", true);
+          await loadPhoto();
+        } catch (err) { App.toast(err.message); }
+      };
+    });
+    box.querySelectorAll("[data-reply]").forEach(function (a) {
+      a.onclick = function (e) {
+        e.preventDefault();
+        replyTo = Number(a.dataset.reply);
+        var input = document.getElementById("cmtInput");
+        input.placeholder = "回复这条…";
+        input.focus();
+        document.getElementById("cmtHint").textContent = "正在回复第 " + replyTo + " 条，清空输入框可取消";
+      };
+    });
+  }
+
+  document.getElementById("cmtInput").addEventListener("input", function (e) {
+    if (!e.target.value) {
+      replyTo = null;
+      e.target.placeholder = "说点什么…";
+      document.getElementById("cmtHint").textContent = "";
+    }
+  });
+
+  document.getElementById("cmtSend").onclick = async function () {
+    var input = document.getElementById("cmtInput");
+    var text = input.value.trim();
+    if (!text) { App.toast("评论不能空着"); return; }
+    try {
+      await App.post("/api/photos/" + photoId + "/comments", { content: text, parentId: replyTo });
+      input.value = "";
+      replyTo = null;
+      input.placeholder = "说点什么…";
+      document.getElementById("cmtHint").textContent = "";
+      App.toast("发出去了", true);
+      await loadPhoto();
+    } catch (e) { App.toast(e.message); }
+  };
+
+  document.getElementById("trashBtn").onclick = async function (e) {
+    e.preventDefault();
+    if (!confirm("移进回收站？30 天内还能恢复。")) return;
+    try {
+      await App.del("/api/photos/" + photoId);
+      App.toast("已经放进回收站", true);
+      location.href = "album-detail.html?id=" + albumId;
+    } catch (err) { App.toast(err.message); }
+  };
+
+  try {
+    await loadPhoto();
+  } catch (e) {
+    App.fail(document.querySelector(".photo-layout"), e);
+  }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,23 @@
+# 构建产物
+server/target/
+*.class
+
+# 运行数据：H2 库和上传的照片，不进仓库
+server/data/
+data/
+
+# 编辑器
+.idea/
+*.iml
+.vscode/
+.settings/
+.project
+.classpath
+
+# 系统
+.DS_Store
+Thumbs.db
+desktop.ini
+~$*
+*.tmp
+*.log

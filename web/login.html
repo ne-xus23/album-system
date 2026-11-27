@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>登录 · 拾光相册</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="auth">
+<div class="auth-art">
+  <div class="mosaic">
+    <div style="background-image:url('img/campus.jpg')"></div>
+    <div style="background-image:url('img/sakura.jpg')"></div>
+    <div style="background-image:url('img/lake.jpg')"></div>
+  </div>
+  <div class="veil"></div>
+  <div class="inner">
+    <div class="bline"><span class="mark">拾</span>拾光相册</div>
+    <div>
+      <h2>照片放着不动，<br>过几年才看得出分量。</h2>
+      <p>按相册归档、按上传时间排序。想找的时候，三层点下去就到。</p>
+    </div>
+    <div class="facts">
+      <div><b>3</b><span>层导航</span></div>
+      <div><b>30</b><span>天回收站</span></div>
+      <div><b>1</b><span>秒翻到原图</span></div>
+    </div>
+  </div>
+</div>
+  <div class="auth-main">
+    <div class="auth-form">
+      <div class="eyebrow">Sign in</div>
+      <h1>欢迎回来</h1>
+      <p class="tip">用注册时的邮箱登录</p>
+
+      <form id="loginForm">
+        <div class="field">
+          <label>邮箱</label>
+          <div class="with-icon"><i class="ic ic-mail"></i><input class="input" id="email" type="email" placeholder="you@example.com" autocomplete="username"></div>
+        </div>
+        <div class="field">
+          <label>密码</label>
+          <div class="with-icon"><i class="ic ic-lock"></i><input class="input" id="pwd" type="password" placeholder="至少 6 位" autocomplete="current-password"></div>
+        </div>
+        <div class="auth-row">
+          <label class="checkline"><input type="checkbox" id="remember" checked> 记住这台设备</label>
+          <a href="forgot.html">忘记密码</a>
+        </div>
+        <div class="hint err" id="loginHint"></div>
+        <button class="btn btn-primary btn-lg btn-block" type="submit" id="submitBtn">登录</button>
+      </form>
+
+      <div class="auth-foot">还没有账号？<a href="register.html">注册一个</a></div>
+      <div class="demo-tip">管理员 <code>admin@shiguang.local</code> / <code>admin123</code><br>普通账号自己注册，或用演示号 <code>test@a.com</code> / <code>123456</code></div>
+    </div>
+  </div>
+</div>
+<script src="api.js"></script>
+<script>
+var form = document.getElementById("loginForm");
+var hint = document.getElementById("loginHint");
+var btn = document.getElementById("submitBtn");
+
+function nextUrl() {
+  var n = new URLSearchParams(location.search).get("next");
+  return n && /^[\w.-]+\.html/.test(n) ? n : "albums.html";
+}
+
+form.addEventListener("submit", async function (e) {
+  e.preventDefault();
+  hint.textContent = "";
+  var email = document.getElementById("email").value.trim();
+  var pwd = document.getElementById("pwd").value;
+  if (!email) { hint.textContent = "邮箱不能空着"; return; }
+  if (!pwd) { hint.textContent = "密码不能空着"; return; }
+
+  btn.disabled = true;
+  btn.textContent = "登录中…";
+  try {
+    var u = await App.post("/api/auth/login", { email: email, password: pwd });
+    App.toast("欢迎回来，" + u.nickname, true);
+    location.href = nextUrl();
+  } catch (err) {
+    hint.textContent = err.message;
+    btn.disabled = false;
+    btn.textContent = "登录";
+  }
+});
+</script>
+</body>
+</html>

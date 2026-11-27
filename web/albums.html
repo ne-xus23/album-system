@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>我的相册 · 拾光相册</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<aside class="rail">
+  <a class="mark" href="albums.html" title="拾光相册">拾</a>
+  <nav>
+    <a class="it on" href="albums.html"><i class="ic ic-grid"></i><span>相册</span></a>
+    <a class="it" href="upload.html"><i class="ic ic-upload"></i><span>上传</span></a>
+    <a class="it" href="recycle.html"><i class="ic ic-trash"></i><span>回收站</span></a>
+    <div class="sep"></div>
+    <a class="it" href="admin-categories.html"><i class="ic ic-tag"></i><span>类别</span></a>
+    <a class="it" href="admin-users.html"><i class="ic ic-users"></i><span>用户</span></a>
+  </nav>
+  <div class="grow"></div>
+  <div class="foot">
+    <a class="it" href="settings.html"><i class="ic ic-gear"></i><span>设置</span></a>
+    <a class="avatar" href="settings.html" title="我">我</a>
+  </div>
+</aside>
+<div class="shell">
+<header class="topbar">
+  <div class="crumb"><b>我的相册</b></div>
+  <div class="searchbox">
+    <i class="ic ic-search"></i>
+    <input type="text" id="q" placeholder="搜索相册名">
+    <kbd>Ctrl K</kbd>
+  </div>
+  <div class="tb-acts"><a class="btn btn-primary btn-sm" href="upload.html"><i class="ic ic-plus"></i>上传</a><a class="avatar" href="settings.html">我</a></div>
+</header>
+<main class="page">
+<div class="pagehead">
+  <h1>我的相册</h1>
+  <span class="sub" id="summary">正在读…</span>
+  <div class="end">
+    <div class="seg"><a class="on" href="#" title="网格"><i class="ic ic-grid ic-s"></i></a></div>
+  </div>
+</div>
+
+<div class="stats">
+  <div class="s accent"><b id="stAlbums">0</b><span>个相册</span></div>
+  <div class="s"><b id="stPhotos">0</b><span>张照片</span></div>
+  <div class="s"><b id="stCats">0</b><span>个类别</span></div>
+  <div class="s"><b id="stRecycle">0</b><span>张在回收站</span></div>
+</div>
+
+<div class="toolbar" style="margin-top:16px">
+  <div class="pills" id="pills"><a class="on" href="#" data-cat="">全部<span class="n" id="nAll">0</span></a></div>
+  <div class="grow"></div>
+  <button class="btn" id="newBtn"><i class="ic ic-plus"></i>新建相册</button>
+</div>
+
+<div class="grid g4" id="grid"></div>
+
+<div class="pager" id="pager" style="display:none"></div>
+</main>
+<footer class="footer">
+  <span>拾光相册 · 电子相册系统</span>
+  <span class="sp">·</span>
+  <span>照片存本机对象目录，数据库只记 key</span>
+  <span class="end">v2.0</span>
+</footer>
+</div>
+
+<div id="modal" style="display:none;position:fixed;inset:0;background:rgba(16,28,48,.38);z-index:80;align-items:center;justify-content:center">
+  <div class="card" style="width:360px;padding:20px;background:#fff">
+    <div style="font-size:15px;font-weight:600;margin-bottom:14px">新建相册</div>
+    <div class="field"><label>相册名</label><input class="input" id="mName" placeholder="比如：樱花开了" maxlength="30"></div>
+    <div class="field"><label>类别</label><select class="input" id="mCat"><option value="">不分类</option></select></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:6px">
+      <button class="btn btn-sm" id="mCancel">取消</button>
+      <button class="btn btn-primary btn-sm" id="mOk">建好了</button>
+    </div>
+  </div>
+</div>
+
+<script src="api.js"></script>
+<script>
+(async function () {
+  var me = await App.initShell();
+  if (!me) return;
+
+  var albums = [];
+  var cats = [];
+  var filter = "";
+
+  function coverHtml(a) {
+    if (a.coverUrl) {
+      return '<img src="' + a.coverUrl + '" alt="' + App.esc(a.name) + '" loading="lazy">';
+    }
+    return '<div style="width:100%;height:100%;background:linear-gradient(135deg,#E8EEF7,#DCE6F5);'
+      + 'display:flex;align-items:center;justify-content:center;color:#9AA9C0;font-size:12px">还没有照片</div>';
+  }
+
+  function cardHtml(a) {
+    return '<a class="album" href="album-detail.html?id=' + a.id + '">'
+      + '<div class="cover">' + coverHtml(a)
+      + '<span class="badge"><i class="ic ic-photo ic-s"></i>' + a.photoCount + ' 张</span></div>'
+      + '<div class="body"><div class="txt"><h3>' + App.esc(a.name) + '</h3>'
+      + '<div class="meta">' + (a.categoryName ? '<span class="chip blue">' + App.esc(a.categoryName) + '</span>' : '')
+      + '<span>' + App.esc(a.updatedAt || "") + '</span></div></div></div></a>';
+  }
+
+  function render() {
+    var list = filter ? albums.filter(function (a) { return String(a.categoryId) === filter; }) : albums;
+    var grid = document.getElementById("grid");
+    grid.innerHTML = list.map(cardHtml).join("")
+      + '<a class="new-album" href="#" id="gridNew"><span class="plus"><i class="ic ic-plus ic-l"></i></span><span>新建相册</span></a>';
+    document.getElementById("gridNew").onclick = function (e) { e.preventDefault(); openModal(); };
+
+    if (!albums.length) {
+      grid.innerHTML = '<div style="grid-column:1/-1;padding:56px 0;text-align:center;color:var(--muted);font-size:13px">'
+        + '还没有相册，点下面的按钮建一个</div>' + grid.innerHTML;
+    }
+
+    var photos = albums.reduce(function (s, a) { return s + a.photoCount; }, 0);
+    document.getElementById("stAlbums").textContent = albums.length;
+    document.getElementById("stPhotos").textContent = photos;
+    document.getElementById("summary").textContent = albums.length + " 个相册 · " + photos + " 张照片";
+  }
+
+  function renderPills() {
+    var box = document.getElementById("pills");
+    var html = '<a class="' + (filter ? "" : "on") + '" href="#" data-cat="">全部<span class="n">' + albums.length + '</span></a>';
+    cats.forEach(function (c) {
+      var n = albums.filter(function (a) { return a.categoryId === c.id; }).length;
+      html += '<a class="' + (filter === String(c.id) ? "on" : "") + '" href="#" data-cat="' + c.id + '">'
+        + App.esc(c.name) + '<span class="n">' + n + '</span></a>';
+    });
+    box.innerHTML = html;
+    box.querySelectorAll("a").forEach(function (a) {
+      a.onclick = function (e) {
+        e.preventDefault();
+        filter = a.dataset.cat;
+        renderPills();
+        render();
+      };
+    });
+    document.getElementById("stCats").textContent = cats.length;
+  }
+
+  function openModal() {
+    var m = document.getElementById("modal");
+    m.style.display = "flex";
+    document.getElementById("mName").value = "";
+    document.getElementById("mName").focus();
+  }
+
+  document.getElementById("mCancel").onclick = function () {
+    document.getElementById("modal").style.display = "none";
+  };
+  document.getElementById("newBtn").onclick = openModal;
+
+  document.getElementById("mOk").onclick = async function () {
+    var name = document.getElementById("mName").value.trim();
+    if (!name) { App.toast("相册名不能空着"); return; }
+    var cat = document.getElementById("mCat").value;
+    try {
+      await App.post("/api/albums", { name: name, categoryId: cat ? Number(cat) : null });
+      document.getElementById("modal").style.display = "none";
+      App.toast("建好了", true);
+      await load();
+    } catch (err) {
+      App.toast(err.message);
+    }
+  };
+
+  document.getElementById("q").addEventListener("input", function (e) {
+    var k = e.target.value.trim();
+    if (!k) { render(); return; }
+    var list = albums.filter(function (a) { return a.name.indexOf(k) >= 0; });
+    document.getElementById("grid").innerHTML = list.map(cardHtml).join("") || '<div style="padding:48px 0;color:var(--muted)">没找到</div>';
+  });
+
+  async function load() {
+    albums = await App.get("/api/albums");
+    renderPills();
+    render();
+  }
+
+  try {
+    cats = await App.get("/api/categories");
+    document.getElementById("mCat").innerHTML = '<option value="">不分类</option>'
+      + cats.map(function (c) { return '<option value="' + c.id + '">' + App.esc(c.name) + '</option>'; }).join("");
+
+    var rec = await App.get("/api/recycle?page=1&size=1");
+    document.getElementById("stRecycle").textContent = rec.total;
+
+    if (!App.offline) await load();
+    else { document.getElementById("summary").textContent = "静态预览，没有数据"; }
+  } catch (err) {
+    App.fail(document.getElementById("grid"), err);
+  }
+})();
+</script>
+</body>
+</html>
