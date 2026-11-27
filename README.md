@@ -4,6 +4,12 @@
 
 一套能真正跑起来的电子相册：注册登录、建相册、传照片、写评论、回收站，加上管理员用的类别和用户管理。前端是原生 HTML/CSS/JS，后端 Spring Boot，数据库默认用 H2（免安装），要 MySQL 也有现成脚本。
 
+**在线试一下**：<https://ne-xus23.github.io/album-system/>
+
+不用装任何东西，点开就能登录、建相册、传照片、写评论。管理员账号 `admin@shiguang.local` / `admin123`。
+
+> 这是**演示版**：GitHub Pages 只能放静态页面，跑不了 Java，所以数据存在你自己浏览器的 localStorage 里——能完整走通全部流程，但换台电脑就看不到了。要真存文件、多端同步，按下面「跑起来」在本地起后端。
+
 ## 界面
 
 | 登录 | 我的相册 |
@@ -25,6 +31,8 @@
 截图里的照片是脚本生成的占位图，仓库不带真实照片数据；`server/data/` 已在 `.gitignore` 里，clone 下来是干净的库。
 
 ## 跑起来
+
+想连真后端（数据落磁盘、能多端访问），跑这套：
 
 需要 JDK 17 以上。第一次构建会下载依赖，国内建议带上 `-s settings.xml` 走阿里云镜像。
 
@@ -108,7 +116,8 @@ web  →  service  →  repository  →  jdbc / storage
 │  ├─ login / register / forgot   账号入口
 │  ├─ albums / album-detail / photo / upload / recycle / settings
 │  ├─ admin-categories / admin-users
-│  ├─ api.js           请求封装、提示、格式化
+│  ├─ api.js           请求封装、提示、格式化、演示模式判定
+│  ├─ mock.js          演示数据层：没后端时接管全部接口
 │  └─ style.css        全部样式
 ├─ server/             Spring Boot 后端
 │  ├─ src/main/java/com/shiguang/album/
@@ -123,6 +132,20 @@ web  →  service  →  repository  →  jdbc / storage
 ├─ db/mysql-schema.sql MySQL 8 建表脚本
 └─ docs/               需求报告、答辩 PPT、讲稿
 ```
+
+## 演示模式是怎么做的
+
+GitHub Pages 只能托管静态文件，Java 后端跑不了。为了让链接点开就能用，`web/mock.js` 把 25 个接口在浏览器里重新实现了一遍，数据放 localStorage——页面代码一行都没改。
+
+判定在 `api.js` 里，三种情况自动进演示模式：域名是 `*.github.io`、直接用 `file://` 打开、或者地址加 `?demo=1`。本地跑真后端时这三条都不成立，请求照常发到 8080，`mock.js` 根本不会下载：
+
+```js
+App.demo = location.protocol === "file:" || /\.github\.io$/.test(location.hostname) || demoFlag;
+```
+
+上传在演示版里由 canvas 压到长边 1100px、质量 0.72 再存本地，所以能真的传图、真的刷新还在，但浏览器存储只有几 MB，塞满了会提示去回收站彻底删几张。
+
+要在本地看演示版效果：`cd web && python -m http.server 8080`，然后开 <http://localhost:8080/?demo=1>。
 
 ## 接口
 
@@ -197,6 +220,7 @@ spring:
 - 找回密码没有邮件服务，直接按邮箱重置，只适合演示。
 - 存储只有本地磁盘一个实现，`StoragePort` 留着，接 MinIO 只差一个适配器。
 - 会话存在内存里，重启服务要重新登录。
+- 演示版的数据在浏览器 localStorage 里，清缓存或换设备就没了；上传的图会被压到长边 1100px，只适合演示。
 
 ## 文档
 

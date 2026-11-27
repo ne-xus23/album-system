@@ -4,10 +4,47 @@
 
   var App = {};
 
-  /** 静态托管（GitHub Pages / 直接双击）时没有后端，页面只展示空壳。 */
-  App.offline = location.protocol === "file:" || /\.github\.io$/.test(location.hostname);
+  /**
+   * 演示模式：没有后端也要能点。
+   * 三种情况走本地数据层（mock.js）：GitHub Pages、直接双击 html、手动加 ?demo=1。
+   * 本地跑真后端时这里是 false，所有请求照常打到 8080。
+   */
+  var forcedDemo = /[?&]demo=1/.test(location.search);
+  if (forcedDemo) {
+    try { sessionStorage.setItem("shiguang.demo", "1"); } catch (e) { /* 隐私模式下忽略 */ }
+  }
+  var demoFlag = false;
+  try { demoFlag = sessionStorage.getItem("shiguang.demo") === "1"; } catch (e) { /* 同上 */ }
+  App.demo = location.protocol === "file:" || /\.github\.io$/.test(location.hostname) || demoFlag;
+
+  /** 用到时才去加载 mock.js，本地跑后端的场景不会多下载这个文件。 */
+  App._mock = null;
+  function ensureMock() {
+    if (window.Mock) return Promise.resolve();
+    if (!App._mock) {
+      App._mock = new Promise(function (resolve, reject) {
+        var s = document.createElement("script");
+        s.src = "mock.js";
+        s.onload = function () { resolve(); };
+        s.onerror = function () { reject(new Error("演示数据没加载上，刷新试试")); };
+        document.head.appendChild(s);
+      });
+    }
+    return App._mock;
+  }
+
+  App.toLogin = function () {
+    if (/login\.html$/.test(location.pathname)) return;
+    var here = location.pathname.split("/").pop() + location.search;
+    location.href = "login.html?next=" + encodeURIComponent(here);
+  };
 
   App.request = async function (method, url, body, isForm) {
+    if (App.demo) {
+      await ensureMock();
+      return window.Mock.handle(method, url, body);
+    }
+
     var opt = { method: method, credentials: "same-origin", headers: {} };
     if (body && !isForm) {
       opt.headers["Content-Type"] = "application/json";
@@ -31,18 +68,49 @@
     }
 
     if (res.status === 401) {
-      if (!/login\.html$/.test(location.pathname)) {
-        location.href = "login.html?next=" + encodeURIComponent(location.pathname.split("/").pop() + location.search);
-      }
-      throw new Error((json && json.message) || "请先登录");
+      // /api/auth/me 是"问一下登录了没"，由调用方决定要不要跳转
+      if (url !== "/api/auth/me") App.toLogin();
+      var e401 = new Error((json && json.message) || "请先登录");
+      e401.code = 401;
+      throw e401;
     }
     if (!json) {
       throw new Error("服务器返回了 " + res.status);
     }
     if (json.code !== 0) {
-      throw new Error(json.message || "请求失败");
+      var e = new Error(json.message || "请求失败");
+      e.code = json.code;
+      throw e;
     }
     return json.data;
+  };
+
+  /** 上传单独走：要带进度条，演示模式下由本地数据层接管。 */
+  App.upload = function (url, form, onProgress) {
+    if (App.demo) {
+      return ensureMock().then(function () {
+        return window.Mock.upload(url, form, onProgress);
+      });
+    }
+    return new Promise(function (resolve, reject) {
+      var xhr = new XMLHttpRequest();
+      xhr.open("POST", url);
+      xhr.withCredentials = true;
+      xhr.upload.onprogress = function (e) {
+        if (!e.lengthComputable || !onProgress) return;
+        onProgress(Math.round((e.loaded / e.total) * 100));
+      };
+      xhr.onerror = function () { reject(new Error("网络断了，上传没做完")); };
+      xhr.onload = function () {
+        var json = null;
+        try { json = JSON.parse(xhr.responseText); } catch (e) { /* 非 JSON */ }
+        if (xhr.status === 401) { App.toLogin(); reject(new Error("请先登录")); return; }
+        if (!json) { reject(new Error("服务器返回了 " + xhr.status)); return; }
+        if (json.code !== 0) { reject(new Error(json.message || "上传失败")); return; }
+        resolve(json.data);
+      };
+      xhr.send(form);
+    });
   };
 
   App.get = function (url) { return App.request("GET", url); };
@@ -104,14 +172,11 @@
 
   /** 填侧栏头像、昵称；非管理员把「类别」「用户」两个入口藏掉。 */
   App.initShell = async function () {
-    if (App.offline) {
-      App.banner();
-      return null;
-    }
     var user;
     try {
       user = await App.me();
     } catch (e) {
+      if (e && e.code === 401) App.toLogin();
       return null;
     }
     App.user = user;
@@ -127,11 +192,24 @@
     return user;
   };
 
+  /** 演示模式的说明条：讲清楚数据存哪儿、拿什么账号试。 */
   App.banner = function () {
+    if (document.getElementById("appDemoBar")) return;
     var bar = document.createElement("div");
-    bar.style.cssText = "position:fixed;left:0;right:0;top:0;z-index:100;background:#F4C95D;color:#3A2C00;"
-      + "font-size:12.5px;padding:7px 16px;text-align:center;line-height:1.5";
-    bar.textContent = "这是静态预览，数据接口要在本地跑后端才通。运行方式见仓库 README。";
+    bar.id = "appDemoBar";
+    bar.style.cssText = "position:fixed;left:0;right:0;top:0;z-index:100;background:#FDF1D4;color:#5A4308;"
+      + "font-size:12.5px;padding:7px 44px 7px 16px;text-align:center;line-height:1.6;"
+      + "box-shadow:0 1px 0 rgba(90,67,8,.12)";
+    bar.innerHTML = "演示版 · 数据只存在这台设备的浏览器里，换电脑不同步。"
+      + "试一下：<b>admin@shiguang.local / admin123</b>";
+    var x = document.createElement("span");
+    x.textContent = "×";
+    x.style.cssText = "position:absolute;right:14px;top:5px;cursor:pointer;font-size:16px;line-height:1";
+    x.onclick = function () {
+      bar.remove();
+      document.body.style.paddingTop = "";
+    };
+    bar.appendChild(x);
     document.body.appendChild(bar);
     document.body.style.paddingTop = "34px";
   };
@@ -144,4 +222,13 @@
   };
 
   window.App = App;
+
+  /* 演示模式下每个页面都提醒一次数据存在本地，免得当成真服务用。 */
+  if (App.demo) {
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", function () { App.banner(); });
+    } else {
+      App.banner();
+    }
+  }
 })();

@@ -190,13 +190,7 @@
     var fd = new FormData();
     chosen.forEach(function (f) { fd.append("files", f, f.name); });
 
-    var xhr = new XMLHttpRequest();
-    xhr.open("POST", "/api/albums/" + albumId + "/photos");
-    xhr.withCredentials = true;
-
-    xhr.upload.onprogress = function (e) {
-      if (!e.lengthComputable) return;
-      var pct = Math.round(e.loaded / e.total * 100);
+    function setPct(pct) {
       chosen.forEach(function (f, i) {
         var bar = document.getElementById("bar" + i);
         var st = document.getElementById("st" + i);
@@ -204,21 +198,16 @@
         if (st) st.textContent = pct + "%";
       });
       document.getElementById("qState").textContent = pct + "%";
-    };
+    }
 
-    xhr.onload = function () {
+    function stop() {
       uploading = false;
       btn.disabled = false;
       btn.textContent = "开始上传";
-      var json = null;
-      try { json = JSON.parse(xhr.responseText); } catch (e) {}
-      if (xhr.status === 401) { location.href = "login.html"; return; }
-      if (!json || json.code !== 0) {
-        document.getElementById("qState").textContent = "失败";
-        App.toast((json && json.message) || "上传失败");
-        return;
-      }
-      var d = json.data;
+    }
+
+    App.upload("/api/albums/" + albumId + "/photos", fd, setPct).then(function (d) {
+      stop();
       chosen.forEach(function (f, i) {
         var st = document.getElementById("st" + i);
         var bar = document.getElementById("bar" + i);
@@ -233,19 +222,16 @@
       });
       document.getElementById("qState").textContent = "成功 " + d.success + " 张，失败 " + d.failed + " 张";
       App.toast("传完 " + d.success + " 张", true);
-      setTimeout(function () {
-        location.href = "album-detail.html?id=" + albumId;
-      }, 900);
-    };
-
-    xhr.onerror = function () {
-      uploading = false;
-      btn.disabled = false;
-      btn.textContent = "开始上传";
-      App.toast("网络断了，稍后再试");
-    };
-
-    xhr.send(fd);
+      if (d.success > 0) {
+        setTimeout(function () {
+          location.href = "album-detail.html?id=" + albumId;
+        }, 900);
+      }
+    }).catch(function (e) {
+      stop();
+      document.getElementById("qState").textContent = "失败";
+      App.toast(e.message || "上传失败");
+    });
   }
 
   try {
