@@ -167,7 +167,7 @@ spring:
       mode: never
 ```
 
-3. pom 里 `mysql-connector-j` 的 `optional` 去掉，或者打包时加 `-Pmysql`
+3. 打包时加 `-Pmysql` 把驱动带进包里：`mvn -s settings.xml -Pmysql clean package -DskipTests`
 
 ## 已知限制
 
@@ -192,3 +192,15 @@ spring:
 | 刘子玉 | 表结构 |
 | 杨宇浩 | 索引与建表 |
 | 李少威 | 界面与部署 |
+
+## 一起改
+
+仓库是公开的，谁都能看、能提。
+
+- 只想看看：直接 clone 下来按上面「跑起来」走一遍。
+- 想改代码：先 fork，在自己的分支上改，改完提 Pull Request。提交前请确认 `mvn -s settings.xml clean package -DskipTests` 能过。
+- 改前端：`web/` 里的页面不用构建，改完刷新浏览器就行；重新打包会自动带进 jar 的 `static/`。
+- 改后端：代码在 `server/src/main/java/com/shiguang/album/`，分层是 `web → service → repository → jdbc`，加接口请照这个方向走，不要反向依赖。
+- 遇到问题：开 Issue 说明复现步骤和报错信息。
+
+改数据库表结构时，`schema-h2.sql` 和 `db/mysql-schema.sql` 两份都要同步改，否则换库会挂。

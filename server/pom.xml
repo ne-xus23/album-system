@@ -38,13 +38,7 @@
       <artifactId>h2</artifactId>
       <scope>runtime</scope>
     </dependency>
-    <!-- 生产切 MySQL 时打开：mvn -Pmysql -->
-    <dependency>
-      <groupId>com.mysql</groupId>
-      <artifactId>mysql-connector-j</artifactId>
-      <scope>runtime</scope>
-      <optional>true</optional>
-    </dependency>
+    <!-- MySQL 驱动见文件末尾的 -Pmysql profile，默认不打进包 -->
 
     <dependency>
       <groupId>org.springframework.boot</groupId>
@@ -81,4 +75,18 @@
       </plugin>
     </plugins>
   </build>
+
+  <profiles>
+    <!-- 切 MySQL 时：mvn -Pmysql clean package -DskipTests -->
+    <profile>
+      <id>mysql</id>
+      <dependencies>
+        <dependency>
+          <groupId>com.mysql</groupId>
+          <artifactId>mysql-connector-j</artifactId>
+          <scope>runtime</scope>
+        </dependency>
+      </dependencies>
+    </profile>
+  </profiles>
 </project>
