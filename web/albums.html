@@ -105,17 +105,23 @@
       + '<span>' + App.esc(a.updatedAt || "") + '</span></div></div></div></a>';
   }
 
+  /* 网格每次都是重建的，事件必须跟着重新挂，不能先绑再改 innerHTML */
+  function renderGrid(list, tip) {
+    var grid = document.getElementById("grid");
+    var html = "";
+    if (!list.length) {
+      html += '<div style="grid-column:1/-1;padding:56px 0 6px;text-align:center;color:var(--muted);font-size:13px">'
+        + tip + '</div>';
+    }
+    html += list.map(cardHtml).join("");
+    html += '<a class="new-album" href="#" id="gridNew"><span class="plus"><i class="ic ic-plus ic-l"></i></span><span>新建相册</span></a>';
+    grid.innerHTML = html;
+    document.getElementById("gridNew").onclick = function (e) { e.preventDefault(); openModal(); };
+  }
+
   function render() {
     var list = filter ? albums.filter(function (a) { return String(a.categoryId) === filter; }) : albums;
-    var grid = document.getElementById("grid");
-    grid.innerHTML = list.map(cardHtml).join("")
-      + '<a class="new-album" href="#" id="gridNew"><span class="plus"><i class="ic ic-plus ic-l"></i></span><span>新建相册</span></a>';
-    document.getElementById("gridNew").onclick = function (e) { e.preventDefault(); openModal(); };
-
-    if (!albums.length) {
-      grid.innerHTML = '<div style="grid-column:1/-1;padding:56px 0;text-align:center;color:var(--muted);font-size:13px">'
-        + '还没有相册，点下面的按钮建一个</div>' + grid.innerHTML;
-    }
+    renderGrid(list, filter ? "这个类别下还没有相册，点下面这个方块建一个" : "还没有相册，点下面这个方块建一个");
 
     var photos = albums.reduce(function (s, a) { return s + a.photoCount; }, 0);
     document.getElementById("stAlbums").textContent = albums.length;
@@ -173,7 +179,7 @@
     var k = e.target.value.trim();
     if (!k) { render(); return; }
     var list = albums.filter(function (a) { return a.name.indexOf(k) >= 0; });
-    document.getElementById("grid").innerHTML = list.map(cardHtml).join("") || '<div style="padding:48px 0;color:var(--muted)">没找到</div>';
+    renderGrid(list, "没找到「" + App.esc(k) + "」，点下面这个方块新建一个");
   });
 
   async function load() {
@@ -190,8 +196,7 @@
     var rec = await App.get("/api/recycle?page=1&size=1");
     document.getElementById("stRecycle").textContent = rec.total;
 
-    if (!App.offline) await load();
-    else { document.getElementById("summary").textContent = "静态预览，没有数据"; }
+    await load();
   } catch (err) {
     App.fail(document.getElementById("grid"), err);
   }
