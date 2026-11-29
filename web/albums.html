@@ -106,22 +106,51 @@
   }
 
   /* 网格每次都是重建的，事件必须跟着重新挂，不能先绑再改 innerHTML */
-  function renderGrid(list, tip) {
+  function renderGrid(list, tip, withReset) {
     var grid = document.getElementById("grid");
     var html = "";
     if (!list.length) {
       html += '<div style="grid-column:1/-1;padding:56px 0 6px;text-align:center;color:var(--muted);font-size:13px">'
-        + tip + '</div>';
+        + tip
+        + (withReset ? '，或者<a href="#" id="resetDemo">恢复示例数据</a>' : '')
+        + '</div>';
     }
     html += list.map(cardHtml).join("");
     html += '<a class="new-album" href="#" id="gridNew"><span class="plus"><i class="ic ic-plus ic-l"></i></span><span>新建相册</span></a>';
     grid.innerHTML = html;
     document.getElementById("gridNew").onclick = function (e) { e.preventDefault(); openModal(); };
+
+    var rd = document.getElementById("resetDemo");
+    if (rd) {
+      rd.onclick = function (e) {
+        e.preventDefault();
+        if (!window.Mock) return;
+        var keep = myId();
+        window.Mock.reset();
+        if (keep) {
+          var db = JSON.parse(localStorage.getItem("shiguang.demo.v1"));
+          db.session = keep;
+          localStorage.setItem("shiguang.demo.v1", JSON.stringify(db));
+        }
+        location.reload();
+      };
+    }
+  }
+
+  function myId() {
+    if (!window.Mock) return null;
+    try {
+      return (JSON.parse(localStorage.getItem("shiguang.demo.v1")) || {}).session || null;
+    } catch (e) { return null; }
   }
 
   function render() {
     var list = filter ? albums.filter(function (a) { return String(a.categoryId) === filter; }) : albums;
-    renderGrid(list, filter ? "这个类别下还没有相册，点下面这个方块建一个" : "还没有相册，点下面这个方块建一个");
+    renderGrid(
+      list,
+      filter ? "这个类别下还没有相册，点下面这个方块建一个" : "还没有相册，点下面这个方块建一个",
+      !albums.length && App.demo
+    );
 
     var photos = albums.reduce(function (s, a) { return s + a.photoCount; }, 0);
     document.getElementById("stAlbums").textContent = albums.length;
