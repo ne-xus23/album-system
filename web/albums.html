@@ -174,7 +174,7 @@
       + 'display:flex;align-items:center;justify-content:center;color:#9AA9C0;font-size:12px">还没有照片</div>';
   }
 
-  function cardHtml(a, idx) {
+  function cardHtml(a, idx, featured) {
     var isMine = a.mine;
     var isPub = a.visibility === 1;
     var chip = a.categoryName
@@ -190,11 +190,24 @@
     /* 状态胶囊：公开（绿点）/ 私密（锁）· 张数，压在封面右上角 */
     var status = '<span class="stpill' + (isPub ? ' pub' : '') + '"><i class="dot"></i>'
       + (isPub ? '公开' : '私密') + ' · ' + a.photoCount + ' 张</span>';
-    var recent = (idx === 0) ? '<span class="stpill recent"><i class="dot"></i>最近更新</span>' : '';
+    var recent = featured ? '<span class="stpill recent"><i class="dot"></i>最近更新</span>' : '';
+
+    /* featured 大卡：标题/类别/日期浮在封面底部（对齐 React 版） */
+    if (featured) {
+      return '<a class="album featured" href="album-detail.html?id=' + a.id + '">'
+        + '<div class="cover">' + coverHtml(a)
+        + '<span class="strow">' + recent + '<span class="grow"></span>' + status + '</span>'
+        + '<div class="fbody">'
+        + '<span class="chip blue">' + App.esc(a.categoryName || '未分类') + '</span>'
+        + '<h3>' + App.esc(a.name) + roleTag + '</h3>'
+        + '<div class="fmeta"><span>' + (isPub ? '公开可见' : '仅自己可见') + ' · ' + a.photoCount + ' 张</span>'
+        + '<span>' + App.esc(a.updatedAt || '') + '</span></div>'
+        + '</div></div></a>';
+    }
 
     return '<a class="album" href="album-detail.html?id=' + a.id + '">'
       + '<div class="cover">' + coverHtml(a)
-      + '<span class="strow">' + recent + '<span class="grow"></span>' + status + '</span>'
+      + '<span class="strow">' + status + '</span>'
       + (isMine ? '<span class="quick"><span class="qa" data-pick="' + a.id + '" role="button" tabindex="0" title="换类别">'
         + '<i class="ic ic-tag ic-s"></i></span></span>' : "")
       + '</div>'
@@ -214,7 +227,7 @@
         + (withReset ? '，或者<a href="#" id="resetDemo">恢复示例数据</a>' : '')
         + '</div>';
     }
-    html += list.map(function (a, i) { return cardHtml(a, i); }).join("");
+    html += list.map(function (a, i) { return cardHtml(a, i, i === 0 && list.length >= 2); }).join("");
     if (withNew !== false) {
       html += '<a class="new-album" href="#" id="gridNew"><span class="plus"><i class="ic ic-plus ic-l"></i></span><span>新建相册</span></a>';
     }

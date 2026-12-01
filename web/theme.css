@@ -734,8 +734,8 @@ html.light .sg-waves { opacity: .42; mix-blend-mode: normal; }
   border-radius: 26px;
 }
 
-/* ============ 9. 相册卡片：玻璃质感两列 + featured 大卡（对齐 React 版） ============ */
-.grid.g4 { grid-template-columns: repeat(2, 1fr); gap: 22px; }
+/* ============ 9. 相册卡片：玻璃质感三列 + featured 大卡（对齐 React 版） ============ */
+.grid.g4 { grid-template-columns: repeat(3, 1fr); gap: 24px; align-items: start; }
 
 .album {
   background: var(--glass);
@@ -755,17 +755,25 @@ html.light .sg-waves { opacity: .42; mix-blend-mode: normal; }
   color: inherit;
 }
 .album .cover { aspect-ratio: 4 / 3; }
-.album .body { padding: 13px 15px 15px; }
+.album { display: flex; flex-direction: column; }
+.album .body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 13px 15px 15px;
+}
+.album .body .txt { flex: 1; }
+.album .body .meta2 { margin-top: 8px; }
 .album .body h3 {
   font-family: "Source Han Serif SC", "Songti SC", serif;
   font-size: 15px;
   font-weight: 600;
 }
 
-/* 第一张相册做成 featured 大卡：跨两列、封面更宽、标题更大 */
-.grid.g4 > .album:first-child { grid-column: span 2; }
-.grid.g4 > .album:first-child .cover { aspect-ratio: 16 / 9; }
-.grid.g4 > .album:first-child .body h3 { font-size: 17.5px; }
+/* featured 大卡（相册 ≥2 张时第一张才放大）：跨两列、封面更宽、标题更大 */
+.grid.g4 > .album.featured { grid-column: span 2; }
+.grid.g4 > .album.featured .cover { aspect-ratio: 16 / 9; }
+.grid.g4 > .album.featured .body h3 { font-size: 17.5px; }
 
 /* 新建相册虚线卡也玻璃化 */
 .new-album {
@@ -944,10 +952,37 @@ td .ops a.del:hover { background: color-mix(in srgb, var(--bad) 18%, transparent
 html.light .stpill { color: #fff; background: rgba(15, 27, 52, .46); border-color: rgba(255, 255, 255, .22); }
 
 /* featured 大卡：封面四周淡淡金光，像被灯照着 */
-.grid.g4 > .album:first-child {
+.grid.g4 > .album.featured {
   box-shadow: 0 0 0 1px var(--line-2), 0 0 42px -18px var(--accent-m), var(--sh-2);
 }
-.grid.g4 > .album:first-child:hover { box-shadow: 0 0 0 1px var(--accent-m), 0 0 52px -14px var(--accent-m), var(--sh-3); }
+.grid.g4 > .album.featured:hover { box-shadow: 0 0 0 1px var(--accent-m), 0 0 52px -14px var(--accent-m), var(--sh-3); }
+
+/* featured 大卡：标题/类别/日期浮在封面底部（对齐 React 版） */
+.album.featured { display: block; }
+.album.featured .cover { position: relative; }
+.album.featured .fbody {
+  position: absolute; left: 16px; right: 16px; bottom: 16px; z-index: 4;
+  display: flex; flex-direction: column; gap: 8px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--glass);
+  border: 1px solid var(--line);
+  border-top-color: var(--glass-top);
+  -webkit-backdrop-filter: blur(18px) saturate(1.15);
+  backdrop-filter: blur(18px) saturate(1.15);
+  box-shadow: var(--sh-2);
+}
+.album.featured .fbody .chip { align-self: flex-start; }
+.album.featured .fbody h3 {
+  font-family: "Source Han Serif SC", "Songti SC", serif;
+  font-size: 20px; font-weight: 600; color: var(--ink); margin: 0; line-height: 1.25;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.album.featured .fmeta {
+  display: flex; justify-content: space-between; align-items: center; gap: 10px;
+  font-size: 12px; color: var(--muted);
+}
+.album.featured .fmeta span { white-space: nowrap; }
 
 /* ============ 17. 照片墙：对齐 React 版瀑布流 + 封面标记 + 序号 ============ */
 .wall {
@@ -992,6 +1027,16 @@ html.light .ph-cover { color: #fff; }
 
 @media (max-width: 900px) { .wall { columns: 2 220px; } }
 @media (max-width: 640px) { .wall { columns: 2 160px; } }
+
+/* 相册网格在窄屏下降列：≤1100 两列，≤640 单列且 featured 不再跨列 */
+@media (max-width: 1100px) {
+  .grid.g4 { grid-template-columns: repeat(2, 1fr); }
+}
+@media (max-width: 640px) {
+  .grid.g4 { grid-template-columns: 1fr; gap: 18px; }
+  .grid.g4 > .album.featured { grid-column: span 1; }
+  .grid.g4 > .album.featured .cover { aspect-ratio: 4 / 3; }
+}
 
 /* ============ 18. 照片详情：暗房舞台 + 右侧玻璃检查器 + 评论 ============ */
 .photo-layout { align-items: stretch; }
