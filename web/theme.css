@@ -984,25 +984,22 @@ html.light .stpill { color: #fff; background: rgba(15, 27, 52, .46); border-colo
 }
 .album.featured .fmeta span { white-space: nowrap; }
 
-/* ============ 17. 照片墙：对齐 React 版瀑布流 + 封面标记 + 序号 ============ */
+/* ============ 17. 照片墙：统一网格（同比例大小）+ 封面标记 + 序号 ============ */
 .wall {
-  display: block;
-  columns: 3 240px;
-  column-gap: 16px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 14px;
 }
 .ph {
-  display: inline-block;
-  width: 100%;
-  break-inside: avoid;
-  -webkit-column-break-inside: avoid;
-  margin-bottom: 14px;
-  aspect-ratio: auto;
+  position: relative;
+  display: block;
+  aspect-ratio: 1 / 1;
   background: var(--surface-3);
   border-radius: 14px;
   overflow: hidden;
   box-shadow: var(--sh-1);
 }
-.ph img { height: auto; object-fit: cover; }
+.ph img { width: 100%; height: 100%; object-fit: cover; }
 .ph:hover { box-shadow: var(--sh-2); }
 
 .ph-cover {
@@ -1025,8 +1022,8 @@ html.light .ph-cover { color: #fff; }
 }
 .ph:hover .ph-no { opacity: 1; }
 
-@media (max-width: 900px) { .wall { columns: 2 220px; } }
-@media (max-width: 640px) { .wall { columns: 2 160px; } }
+@media (max-width: 900px) { .wall { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; } }
+@media (max-width: 640px) { .wall { grid-template-columns: repeat(3, 1fr); gap: 8px; } }
 
 /* 相册网格在窄屏下降列：≤1100 两列，≤640 单列且 featured 不再跨列 */
 @media (max-width: 1100px) {
@@ -1050,8 +1047,15 @@ html.light .ph-cover { color: #fff; }
   display: flex;
   flex-direction: column;
 }
-.stage .imgwrap { height: 430px; flex: 1; min-height: 320px; }
-.stage img { max-height: 100%; }
+.stage .imgwrap {
+  flex: 1;
+  min-height: 300px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+}
+.stage img { max-width: 100%; max-height: 480px; object-fit: contain; }
 
 /* 底部缩略图条：金色描边选中态，滚动可看 */
 .stage .film {
