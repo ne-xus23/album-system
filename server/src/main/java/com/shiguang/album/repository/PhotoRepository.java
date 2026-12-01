@@ -35,4 +35,10 @@ public interface PhotoRepository {
     void deleteById(long id);
 
     Optional<Photo> findFirstInAlbum(long albumId);
+
+    int countPending(long albumId);
+
+    List<Photo> listMemberZone(long albumId);
+
+    void approve(long id);
 }

@@ -48,17 +48,22 @@
       albums: [
         {
           id: 1, ownerId: 1, name: "樱花季", categoryId: null, coverPhotoId: 1,
-          photoCount: 3, status: 0, createdAt: d("2026-11-20 18:40"), updatedAt: d("2026-11-20 18:40")
+          photoCount: 3, status: 0, visibility: 1, inviteCode: "Sakura",
+          createdAt: d("2026-11-20 18:40"), updatedAt: d("2026-11-20 18:40")
         },
         {
           id: 2, ownerId: 1, name: "校园的秋天", categoryId: null, coverPhotoId: 4,
-          photoCount: 3, status: 0, createdAt: d("2026-11-18 10:12"), updatedAt: d("2026-11-18 10:12")
+          photoCount: 3, status: 0, visibility: 0, inviteCode: null,
+          createdAt: d("2026-11-18 10:12"), updatedAt: d("2026-11-18 10:12")
         },
         {
           id: 3, ownerId: 1, name: "山海之间", categoryId: null, coverPhotoId: 7,
-          photoCount: 2, status: 0, createdAt: d("2026-11-15 16:05"), updatedAt: d("2026-11-15 16:05")
+          photoCount: 2, status: 0, visibility: 0, inviteCode: null,
+          createdAt: d("2026-11-15 16:05"), updatedAt: d("2026-11-15 16:05")
         }
       ],
+      albumMembers: [],
+      albumCategories: [],
       photos: [
         mkPhoto(1, 1, 1, "sakura.jpg", 1350, 890, 298000, "2026-11-20 18:40"),
         mkPhoto(2, 1, 1, "magnolia.jpg", 1080, 716, 108000, "2026-11-20 18:39"),
@@ -87,6 +92,7 @@
       id: id, albumId: albumId, ownerId: ownerId,
       url: "img/" + file, thumbUrl: "img/" + file,
       originalName: file, sizeBytes: size, width: w, height: h,
+      albumCategoryId: null, zone: 0, review: 0,
       createdAt: at, status: 0, deletedAt: null, dataUrl: null
     };
   }
@@ -105,6 +111,13 @@
       db = seed();
       save();
     }
+    /* 老库补字段：以前存的 localStorage 没有成员、相册类别和可见性 */
+    if (!db.albumMembers) db.albumMembers = [];
+    if (!db.albumCategories) db.albumCategories = [];
+    (db.albums || []).forEach(function (a) {
+      if (a.visibility == null) a.visibility = 0;
+      if (a.inviteCode === undefined) a.inviteCode = null;
+    });
     return db;
   }
 
@@ -128,16 +141,30 @@
   }
 
   function albumView(a, uid) {
+    if (!db.albumMembers) db.albumMembers = [];
+    if (!db.albumCategories) db.albumCategories = [];
     var c = db.categories.filter(function (x) { return x.id === a.categoryId; })[0];
     var cover = a.coverPhotoId
       ? db.photos.filter(function (p) { return p.id === a.coverPhotoId; })[0]
       : null;
+    var role = roleOf(a, uid);
+    var can = perms(role, a);
+    var photos = db.photos.filter(function (p) { return p.albumId === a.id && p.status === 0; });
+    var pub = Number(a.visibility) === 1;
     return {
       id: a.id, name: a.name,
+      ownerId: a.ownerId,
+      ownerName: (db.users.filter(function (u) { return u.id === a.ownerId; })[0] || {}).nickname || "",
       categoryId: a.categoryId, categoryName: c ? c.name : null,
-      photoCount: a.status === 0 ? a.photoCount : 0,
+      photoCount: a.status === 0 ? photos.filter(function (p) { return p.zone !== 1; }).length : 0,
+      pendingCount: photos.filter(function (p) { return p.zone === 1 && p.review === 1; }).length,
+      memberCount: (db.albumMembers || []).filter(function (m) { return m.albumId === a.id; }).length,
       coverPhotoId: a.coverPhotoId,
       coverUrl: cover ? cover.thumbUrl : null,
+      visibility: pub ? 1 : 0,
+      inviteCode: (can.invite && pub) ? (a.inviteCode || null) : null,
+      hasInvite: !!a.inviteCode,
+      role: role, roleName: roleName(role), can: can, mine: a.ownerId === uid,
       updatedAt: a.updatedAt
     };
   }
@@ -154,6 +181,11 @@
       sizeBytes: p.sizeBytes, width: p.width, height: p.height,
       shotAt: null, createdAt: p.createdAt, deletedAt: p.deletedAt,
       ownerNickname: owner ? owner.nickname : "",
+      uploaderId: p.ownerId,
+      uploaderName: owner ? owner.nickname : "",
+      albumCategoryId: p.albumCategoryId == null ? null : p.albumCategoryId,
+      zone: p.zone || 0,
+      review: p.review || 0,
       mine: p.ownerId === uid,
       status: p.status,
       commentCount: db.comments.filter(function (c) { return c.photoId === p.id; }).length
@@ -189,6 +221,73 @@
     var u = me();
     if (u.role !== 1) throw err(403, "只有管理员能进这里");
     return u;
+  }
+
+  /* ---------------- 相册角色：和 cloud.js 一套语义 ---------------- */
+  var ROLE_NUM = { admin: 2, member: 3, guest: 4 };
+  var ROLE_TEXT = { owner: "一作", admin: "管理员", member: "成员", guest: "访客" };
+
+  function roleName(role) { return ROLE_TEXT[role] || "路人"; }
+
+  function perms(role, album) {
+    var isOwner = role === "owner";
+    var isAdmin = role === "admin";
+    var isMember = role === "member";
+    var pub = Number(album && album.visibility) === 1;
+    return {
+      view: isOwner || (pub && !!role),
+      editAlbum: isOwner || isAdmin,
+      setVisibility: isOwner,
+      manageCats: isOwner || isAdmin,
+      uploadMain: isOwner || isAdmin,
+      uploadMember: isMember,
+      comment: isOwner || isAdmin || isMember,
+      review: isOwner || isAdmin,
+      deleteMain: isOwner || isAdmin,
+      deleteOwnMemberPhoto: isMember,
+      manageMembers: isOwner || isAdmin,
+      grantAdmin: isOwner,
+      transfer: isOwner,
+      invite: isOwner || isAdmin,
+      removeAlbum: isOwner
+    };
+  }
+
+  function memberRow(albumId, uid) {
+    return (db.albumMembers || []).filter(function (m) {
+      return m.albumId === Number(albumId) && m.userId === Number(uid);
+    })[0] || null;
+  }
+
+  function roleOf(album, uid) {
+    if (album.ownerId === Number(uid)) return "owner";
+    var mr = memberRow(album.id, uid);
+    if (!mr) return null;
+    if (mr.role === 2) return "admin";
+    if (mr.role === 3) return "member";
+    return "guest";
+  }
+
+  function requireAlbum(albumId, uid) {
+    var a = db.albums.filter(function (x) { return x.id === Number(albumId) && x.status === 0; })[0];
+    if (!a) throw err(404, "相册不存在");
+    var role = roleOf(a, uid);
+    if (!perms(role, a).view) {
+      if (Number(a.visibility) !== 1) throw err(403, "这本相册是私密的，只有一作能看");
+      throw err(403, "你还不是这本相册的成员，先用邀请码加入");
+    }
+    return { album: a, role: role };
+  }
+
+  var CODE_CHARS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+
+  function uniqueCode() {
+    for (var t = 0; t < 50; t++) {
+      var c = "";
+      for (var i = 0; i < 6; i++) c += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)];
+      if (!db.albums.some(function (a) { return a.inviteCode === c; })) return c;
+    }
+    throw err(500, "邀请码生成失败，再试一次");
   }
 
   /* ---------------- 工具 ---------------- */
@@ -354,6 +453,18 @@
         .map(function (a) { return albumView(a, uid); });
     }
 
+    if (u.path === "/api/albums/joined" && method === "GET") {
+      var uj = me().id;
+      var joins = (db.albumMembers || []).filter(function (m) { return m.userId === uj; });
+      return db.albums
+        .filter(function (a) {
+          return a.status === 0 && Number(a.visibility) === 1
+            && joins.some(function (j) { return j.albumId === a.id; });
+        })
+        .sort(function (a, b) { return a.updatedAt < b.updatedAt ? 1 : -1; })
+        .map(function (a) { return albumView(a, uj); });
+    }
+
     if (u.path === "/api/albums" && method === "POST") {
       var uid2 = me().id;
       var name = String(body.name || "").trim();
@@ -363,6 +474,7 @@
         id: nextId(db.albums), ownerId: uid2, name: name,
         categoryId: body.categoryId == null ? null : Number(body.categoryId),
         coverPhotoId: null, photoCount: 0, status: 0,
+        visibility: Number(body.visibility) === 1 ? 1 : 0, inviteCode: null,
         createdAt: stamp(), updatedAt: stamp()
       };
       db.albums.push(na);
@@ -373,22 +485,40 @@
     if ((m = u.path.match(/^\/api\/albums\/(\d+)$/))) {
       var aid = Number(m[1]);
       var uid3 = me().id;
-      var al = needAlbum(aid);
-      if (al.ownerId !== uid3) throw err(403, "这不是你的相册");
+      var got3 = requireAlbum(aid, uid3);
+      var al = got3.album;
+      var can3 = perms(got3.role, al);
 
-      if (method === "GET") return albumView(al, uid3);
+      if (method === "GET") {
+        var av = albumView(al, uid3);
+        av.role = got3.role;
+        av.roleName = roleName(got3.role);
+        av.can = can3;
+        return av;
+      }
+
+      if (!can3.editAlbum) throw err(403, "只有一作和管理员能改相册");
 
       if (method === "PUT") {
-        var nn = String(body.name || "").trim();
-        if (!nn) throw err(400, "相册名不能空着");
-        al.name = nn;
-        al.categoryId = body.categoryId == null ? al.categoryId : Number(body.categoryId);
+        if (body.name !== undefined) {
+          var nn = String(body.name || "").trim();
+          if (!nn) throw err(400, "相册名不能空着");
+          al.name = nn;
+        }
+        if (body.categoryId !== undefined) {
+          al.categoryId = body.categoryId == null ? null : Number(body.categoryId);
+        }
+        if (body.visibility !== undefined) {
+          if (!can3.setVisibility) throw err(403, "只有一作能改公开/私密");
+          al.visibility = Number(body.visibility) === 1 ? 1 : 0;
+        }
         touch(al);
         save();
         return albumView(al, uid3);
       }
 
       if (method === "DELETE") {
+        if (!can3.removeAlbum) throw err(403, "只有一作能删相册");
         al.status = 1;
         var t = stamp();
         db.photos.forEach(function (p) {
@@ -401,13 +531,189 @@
       }
     }
 
+    if ((m = u.path.match(/^\/api\/albums\/(\d+)\/role$/)) && method === "GET") {
+      var uidR = me().id;
+      var gotR = requireAlbum(Number(m[1]), uidR);
+      var canR = perms(gotR.role, gotR.album);
+      var pendR = db.photos.filter(function (p) {
+        return p.albumId === Number(m[1]) && p.status === 0 && p.zone === 1 && p.review === 1;
+      });
+      return {
+        role: gotR.role, roleName: roleName(gotR.role), can: canR,
+        ownerId: gotR.album.ownerId,
+        ownerName: (db.users.filter(function (x) { return x.id === gotR.album.ownerId; })[0] || {}).nickname || "",
+        visibility: Number(gotR.album.visibility) === 1 ? 1 : 0,
+        inviteCode: canR.invite ? (gotR.album.inviteCode || null) : null,
+        memberCount: (db.albumMembers || []).filter(function (x) { return x.albumId === gotR.album.id; }).length,
+        pendingCount: pendR.length
+      };
+    }
+
+    if ((m = u.path.match(/^\/api\/albums\/(\d+)\/invite$/)) && method === "POST") {
+      var uidI = me().id;
+      var gotI = requireAlbum(Number(m[1]), uidI);
+      if (!perms(gotI.role, gotI.album).invite) throw err(403, "只有一作和管理员能生成邀请码");
+      if (Number(gotI.album.visibility) !== 1) throw err(400, "私密相册没有邀请码，先改成公开");
+      gotI.album.inviteCode = uniqueCode();
+      touch(gotI.album);
+      save();
+      return { inviteCode: gotI.album.inviteCode };
+    }
+
+    if ((m = u.path.match(/^\/api\/albums\/(\d+)\/members$/)) && method === "GET") {
+      var uidM = me().id;
+      var gotM = requireAlbum(Number(m[1]), uidM);
+      var canM = perms(gotM.role, gotM.album);
+      var ownerU = db.users.filter(function (x) { return x.id === gotM.album.ownerId; })[0];
+      var list = [{
+        userId: gotM.album.ownerId, nickname: ownerU ? ownerU.nickname : "一作",
+        email: canM.manageMembers && ownerU ? ownerU.email : "",
+        role: "owner", roleName: "一作", joinedAt: gotM.album.createdAt,
+        isMe: gotM.album.ownerId === uidM
+      }];
+      (db.albumMembers || [])
+        .filter(function (x) { return x.albumId === gotM.album.id; })
+        .sort(function (a, b) { return a.createdAt < b.createdAt ? -1 : 1; })
+        .forEach(function (x) {
+          var uu = db.users.filter(function (k) { return k.id === x.userId; })[0];
+          var r = x.role === 2 ? "admin" : (x.role === 3 ? "member" : "guest");
+          list.push({
+            userId: x.userId, nickname: uu ? uu.nickname : "已注销",
+            email: canM.manageMembers && uu ? uu.email : "",
+            role: r, roleName: roleName(r), joinedAt: x.createdAt, isMe: x.userId === uidM
+          });
+        });
+      return { items: list, can: canM, me: uidM };
+    }
+
+    if ((m = u.path.match(/^\/api\/albums\/(\d+)\/members\/(\d+)$/))) {
+      var uidM2 = me().id;
+      var gotM2 = requireAlbum(Number(m[1]), uidM2);
+      var canM2 = perms(gotM2.role, gotM2.album);
+      var tUid = Number(m[2]);
+      var tRow = memberRow(m[1], tUid);
+      if (!tRow) throw err(404, "这个人不在这本相册里");
+
+      if (method === "PUT") {
+        if (!canM2.grantAdmin) throw err(403, "只有一作能调整成员身份");
+        var want = String(body.role || "");
+        if (!ROLE_NUM[want]) throw err(400, "身份只能是管理员、成员或访客");
+        tRow.role = ROLE_NUM[want];
+        save();
+        return { userId: tUid, role: want, roleName: roleName(want) };
+      }
+
+      if (method === "DELETE") {
+        if (!canM2.manageMembers) throw err(403, "只有一作和管理员能移除成员");
+        if (tRow.role === 2 && !canM2.grantAdmin) throw err(403, "管理员不能移除其他管理员");
+        db.albumMembers = db.albumMembers.filter(function (x) { return x.id !== tRow.id; });
+        save();
+        return null;
+      }
+    }
+
+    if ((m = u.path.match(/^\/api\/albums\/(\d+)\/transfer$/)) && method === "POST") {
+      var uidT = me().id;
+      var gotT = requireAlbum(Number(m[1]), uidT);
+      if (!perms(gotT.role, gotT.album).transfer) throw err(403, "只有一作能转移身份");
+      var toUid = Number(body.userId);
+      if (!toUid || toUid === uidT) throw err(400, "挑一个其他成员");
+      var toRow = memberRow(m[1], toUid);
+      if (!toRow) throw err(404, "这个人不在这本相册里");
+      var toUser = db.users.filter(function (x) { return x.id === toUid; })[0];
+      if (!toUser || toUser.status !== 1) throw err(400, "这个账号现在不能用");
+
+      db.albumMembers = db.albumMembers.filter(function (x) { return x.id !== toRow.id; });
+      var oldRow = memberRow(m[1], uidT);
+      if (oldRow) oldRow.role = 3;
+      else db.albumMembers.push({
+        id: nextId(db.albumMembers), albumId: gotT.album.id, userId: uidT,
+        role: 3, createdAt: stamp()
+      });
+      gotT.album.ownerId = toUid;
+      touch(gotT.album);
+      save();
+      return { ownerId: toUid, ownerName: toUser.nickname };
+    }
+
+    if ((m = u.path.match(/^\/api\/albums\/(\d+)\/categories$/))) {
+      var uidC = me().id;
+      var gotC = requireAlbum(Number(m[1]), uidC);
+      var canC = perms(gotC.role, gotC.album);
+      var aCid = Number(m[1]);
+
+      if (method === "GET") {
+        return (db.albumCategories || [])
+          .filter(function (c) { return c.albumId === aCid; })
+          .sort(function (a, b) { return a.sortNo - b.sortNo || a.id - b.id; })
+          .map(function (c) {
+            var same = db.photos.filter(function (p) { return p.albumId === aCid && p.status === 0 && p.albumCategoryId === c.id; });
+            return {
+              id: c.id, albumId: aCid, name: c.name, sortNo: c.sortNo, createdAt: c.createdAt,
+              photoCount: same.filter(function (p) { return p.zone !== 1; }).length,
+              memberCount: same.filter(function (p) { return p.zone === 1; }).length
+            };
+          });
+      }
+
+      if (!canC.manageCats) throw err(403, "只有一作和管理员能管相册类别");
+
+      if (method === "POST") {
+        var cn = String(body.name || "").trim();
+        if (!cn || cn.length > 10) throw err(400, "类别名写 1 到 10 个字");
+        if ((db.albumCategories || []).some(function (c) { return c.albumId === aCid && c.name === cn; })) {
+          throw err(409, "这本相册里已经有这个类别了");
+        }
+        var maxS = (db.albumCategories || []).filter(function (c) { return c.albumId === aCid; })
+          .reduce(function (s, c) { return Math.max(s, c.sortNo || 0); }, 0);
+        var nc = {
+          id: nextId(db.albumCategories || []), albumId: aCid, name: cn,
+          sortNo: body.sortNo == null ? maxS + 1 : Number(body.sortNo), createdAt: stamp()
+        };
+        db.albumCategories.push(nc);
+        save();
+        return { id: nc.id, albumId: aCid, name: nc.name, sortNo: nc.sortNo, createdAt: nc.createdAt, photoCount: 0, memberCount: 0 };
+      }
+
+      if (method === "PUT") {
+        var rowC = (db.albumCategories || []).filter(function (c) { return c.id === Number(body.id) && c.albumId === aCid; })[0];
+        if (!rowC) throw err(404, "类别不存在");
+        var ncn = String(body.name == null ? rowC.name : body.name).trim();
+        if (!ncn || ncn.length > 10) throw err(400, "类别名写 1 到 10 个字");
+        if ((db.albumCategories || []).some(function (c) { return c.albumId === aCid && c.name === ncn && c.id !== rowC.id; })) {
+          throw err(409, "这本相册里已经有这个类别了");
+        }
+        rowC.name = ncn;
+        if (body.sortNo != null) rowC.sortNo = Number(body.sortNo);
+        save();
+        return { id: rowC.id, albumId: aCid, name: rowC.name };
+      }
+    }
+
+    if ((m = u.path.match(/^\/api\/albums\/(\d+)\/categories\/(\d+)$/)) && method === "DELETE") {
+      var uidC2 = me().id;
+      var gotC2 = requireAlbum(Number(m[1]), uidC2);
+      if (!perms(gotC2.role, gotC2.album).manageCats) throw err(403, "只有一作和管理员能管相册类别");
+      var delCid = Number(m[2]);
+      if (!(db.albumCategories || []).some(function (c) { return c.id === delCid && c.albumId === Number(m[1]); })) {
+        throw err(404, "类别不存在");
+      }
+      var movedC = 0;
+      db.photos.forEach(function (p) {
+        if (p.albumCategoryId === delCid) { p.albumCategoryId = null; movedC++; }
+      });
+      db.albumCategories = db.albumCategories.filter(function (c) { return c.id !== delCid; });
+      save();
+      return { moved: movedC };
+    }
+
     if ((m = u.path.match(/^\/api\/albums\/(\d+)\/cover$/)) && method === "PUT") {
       var aid2 = Number(m[1]);
       var uid4 = me().id;
-      var al2 = needAlbum(aid2);
-      if (al2.ownerId !== uid4) throw err(403, "这不是你的相册");
-      al2.coverPhotoId = body.photoId == null ? null : Number(body.photoId);
-      touch(al2);
+      var got2 = requireAlbum(aid2, uid4);
+      if (!perms(got2.role, got2.album).editAlbum) throw err(403, "只有一作和管理员能换封面");
+      got2.album.coverPhotoId = body.photoId == null ? null : Number(body.photoId);
+      touch(got2.album);
       save();
       return null;
     }
@@ -415,19 +721,68 @@
     if ((m = u.path.match(/^\/api\/albums\/(\d+)\/photos$/))) {
       var aid3 = Number(m[1]);
       var uid5 = me().id;
-      var al3 = needAlbum(aid3);
-      if (al3.ownerId !== uid5) throw err(403, "这不是你的相册");
-
       if (method === "GET") {
-        var list = db.photos
-          .filter(function (p) { return p.albumId === aid3 && p.status === 0; })
-          .sort(function (a, b) {
-            if (a.createdAt === b.createdAt) return b.id - a.id;
-            return a.createdAt < b.createdAt ? 1 : -1;
-          })
-          .map(function (p) { return photoView(p, uid5); });
-        return page(list, u.q);
+        var gotP = requireAlbum(aid3, uid5);
+        var canP = perms(gotP.role, gotP.album);
+        var pl = db.photos.filter(function (p) { return p.albumId === aid3 && p.status === 0; });
+        var cf = u.q.albumCategoryId;
+        if (cf !== undefined && cf !== "") {
+          var wantCf = cf === "none" ? null : Number(cf);
+          pl = pl.filter(function (p) {
+            var pc = p.albumCategoryId == null ? null : Number(p.albumCategoryId);
+            return pc === wantCf;
+          });
+        }
+        pl.sort(function (a, b) {
+          if (a.createdAt === b.createdAt) return b.id - a.id;
+          return a.createdAt < b.createdAt ? 1 : -1;
+        });
+        var mainP = pl.filter(function (p) { return p.zone !== 1; });
+        var memberP = pl.filter(function (p) { return p.zone === 1; });
+        var pg = page(mainP.map(function (p) { return photoView(p, uid5); }), u.q);
+        pg.memberItems = memberP.map(function (p) { return photoView(p, uid5); });
+        pg.pending = memberP.filter(function (p) { return p.review === 1; }).length;
+        pg.role = gotP.role;
+        pg.can = canP;
+        return pg;
       }
+    }
+
+    if ((m = u.path.match(/^\/api\/photos\/(\d+)\/approve$/)) && method === "PUT") {
+      var uidAp = me().id;
+      var ap = needPhoto(Number(m[1]));
+      var gotAp = requireAlbum(ap.albumId, uidAp);
+      if (!perms(gotAp.role, gotAp.album).review) throw err(403, "只有一作和管理员能审核");
+      if (ap.zone !== 1) throw err(400, "这张照片不在成员区");
+      ap.zone = 0;
+      ap.review = 0;
+      if (!gotAp.album.coverPhotoId) gotAp.album.coverPhotoId = ap.id;
+      touch(gotAp.album);
+      save();
+      return null;
+    }
+
+    if ((m = u.path.match(/^\/api\/invites\/([A-Za-z0-9]{6})\/join$/)) && method === "POST") {
+      var uj2 = me();
+      var invite = m[1];
+      var jal = db.albums.filter(function (a) { return a.inviteCode === invite && a.status === 0; })[0];
+      if (!jal) throw err(404, "邀请码不对，或者这本相册已经不在了");
+      if (Number(jal.visibility) !== 1) throw err(400, "这本相册已改成私密，邀请码失效了");
+      if (jal.ownerId === uj2.id) throw err(400, "这是你自己的相册");
+
+      var wantJ = body.role === "member" ? "member" : "guest";
+      var ex = memberRow(jal.id, uj2.id);
+      if (ex) {
+        if (wantJ === "member" && ex.role === 4) ex.role = 3;
+        save();
+        return { albumId: jal.id, role: wantJ === "member" ? "member" : (ex.role === 2 ? "admin" : (ex.role === 3 ? "member" : "guest")), already: true };
+      }
+      db.albumMembers.push({
+        id: nextId(db.albumMembers || []), albumId: jal.id, userId: uj2.id,
+        role: ROLE_NUM[wantJ], createdAt: stamp()
+      });
+      save();
+      return { albumId: jal.id, role: wantJ, already: false };
     }
 
     /* ---- 照片 ---- */
@@ -438,19 +793,37 @@
 
       if (method === "GET") {
         if (ph.status !== 0) throw err(404, "照片不在正常状态，可能已经进了回收站");
+        requireAlbum(ph.albumId, uid6);
         return photoView(ph, uid6);
       }
 
       if (method === "DELETE") {
-        ownPhoto(ph, uid6);
         if (ph.status !== 0) throw err(400, "这张照片已经在回收站了");
+        var gotD = requireAlbum(ph.albumId, uid6);
+        var canD = perms(gotD.role, gotD.album);
+
+        /* 成员区：真删，不进回收站；成员只能删自己传的 */
+        if (ph.zone === 1) {
+          var ownM = ph.ownerId === uid6;
+          if (!canD.deleteMain && !(ownM && canD.deleteOwnMemberPhoto)) {
+            throw err(403, "成员区的照片只能删自己传的");
+          }
+          db.photos = db.photos.filter(function (p) { return p.id !== pid; });
+          db.comments = db.comments.filter(function (c) { return c.photoId !== pid; });
+          if (gotD.album.coverPhotoId === pid) gotD.album.coverPhotoId = null;
+          touch(gotD.album);
+          save();
+          return { hard: true };
+        }
+
+        if (!canD.deleteMain) throw err(403, "成员不能删相册里的照片，只能删自己传在成员区的");
         ph.status = 1;
         ph.deletedAt = stamp();
-        var oa = db.albums.filter(function (a) { return a.id === ph.albumId; })[0];
+        var oa = gotD.album;
         if (oa) {
           oa.photoCount = Math.max(0, oa.photoCount - 1);
           if (oa.coverPhotoId === ph.id) {
-            var nx = db.photos.filter(function (p) { return p.albumId === oa.id && p.status === 0; })[0];
+            var nx = db.photos.filter(function (p) { return p.albumId === oa.id && p.status === 0 && p.zone !== 1; })[0];
             oa.coverPhotoId = nx ? nx.id : null;
           }
           touch(oa);
@@ -499,7 +872,11 @@
     /* ---- 评论 ---- */
     if ((m = u.path.match(/^\/api\/photos\/(\d+)\/comments$/))) {
       var pid3 = Number(m[1]);
-      var uid8 = me().id;
+      var cuP = me();
+      var phC = needPhoto(pid3);
+      if (phC.status !== 0) throw err(404, "照片不存在");
+      var gotCm = requireAlbum(phC.albumId, cuP.id);
+      var canCm = perms(gotCm.role, gotCm.album);
 
       if (method === "GET") {
         return db.comments
@@ -512,6 +889,7 @@
       }
 
       if (method === "POST") {
+        if (!canCm.comment) throw err(403, "访客只能看，不能评论");
         var txt = String(body.content || "").trim();
         if (!txt) throw err(400, "写点什么再发");
         if (txt.length > 300) throw err(400, "评论最多 300 字");
@@ -520,7 +898,7 @@
           throw err(404, "要回复的评论不见了");
         }
         var nc = {
-          id: nextId(db.comments), photoId: pid3, userId: uid8,
+          id: nextId(db.comments), photoId: pid3, userId: cuP.id,
           parentId: par, content: txt, createdAt: stamp()
         };
         db.comments.push(nc);
@@ -534,7 +912,15 @@
       var cu3 = me();
       var cm = db.comments.filter(function (c) { return c.id === cid; })[0];
       if (!cm) throw err(404, "评论不存在");
-      if (cm.userId !== cu3.id && cu3.role !== 1) throw err(403, "只能删自己的评论");
+      var okDel = cm.userId === cu3.id || cu3.role === 1;
+      if (!okDel) {
+        var cmPh = db.photos.filter(function (p) { return p.id === cm.photoId; })[0];
+        if (cmPh) {
+          var gotOw = requireAlbum(cmPh.albumId, cu3.id);
+          okDel = perms(gotOw.role, gotOw.album).deleteMain;
+        }
+      }
+      if (!okDel) throw err(403, "只能删自己的评论");
       db.comments = db.comments.filter(function (c) { return c.id !== cid && c.parentId !== cid; });
       save();
       return null;
@@ -673,8 +1059,18 @@
     var m = path.match(/^\/api\/albums\/(\d+)\/photos$/);
     if (!m) throw err(404, "没有这个上传地址");
     var uid = me().id;
-    var album = needAlbum(Number(m[1]));
-    if (album.ownerId !== uid) throw err(403, "这不是你的相册");
+    var gotU = requireAlbum(Number(m[1]), uid);
+    var album = gotU.album;
+    var canU = perms(gotU.role, album);
+    if (!canU.uploadMain && !canU.uploadMember) throw err(403, "访客只能看，不能上传");
+
+    var zone = canU.uploadMain ? 0 : 1;
+    var review = canU.uploadMain ? 0 : 1;
+    var catIn = form.get("categoryId");
+    var albumCatId = catIn == null || catIn === "" ? null : Number(catIn);
+    if (albumCatId != null && !(db.albumCategories || []).some(function (c) { return c.id === albumCatId && c.albumId === album.id; })) {
+      albumCatId = null;
+    }
 
     var files = form.getAll("files").filter(function (f) { return f && f.size; });
     if (!files.length) throw err(400, "没有收到文件");
@@ -693,6 +1089,7 @@
           id: nextId(db.photos), albumId: album.id, ownerId: uid,
           url: "", thumbUrl: "", originalName: f.name,
           sizeBytes: got.size, width: got.width, height: got.height,
+          albumCategoryId: albumCatId, zone: zone, review: review,
           createdAt: stamp(), status: 0, deletedAt: null, dataUrl: got.dataUrl
         };
         db.photos.push(np);
@@ -700,7 +1097,8 @@
           db.photos.pop();
           throw new Error("演示版的浏览器存储满了，先去回收站彻底删几张");
         }
-        if (!album.coverPhotoId) album.coverPhotoId = np.id;
+        /* 成员区的照片不当封面 */
+        if (zone === 0 && !album.coverPhotoId) album.coverPhotoId = np.id;
         album.photoCount += 1;
         touch(album);
         save();
@@ -710,7 +1108,7 @@
       }
     }
     if (onProgress) onProgress(100);
-    return { success: ok.length, failed: failures.length, okNames: ok, failures: failures };
+    return { success: ok.length, failed: failures.length, okNames: ok, failures: failures, zone: zone, review: review };
   }
 
   function reset() {

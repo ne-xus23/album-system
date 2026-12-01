@@ -35,28 +35,66 @@ CREATE TABLE IF NOT EXISTS sg_albums (
   name           TEXT        NOT NULL,
   category_id    BIGINT,                                -- 可为空：允许「未分类」
   cover_photo_id BIGINT,
+  visibility     INTEGER     NOT NULL DEFAULT 0,        -- 0 私密（仅一作可见）1 公开（可凭邀请码加入）
+  invite_code    TEXT,                                  -- 6 位 [a-zA-Z0-9]，公开相册才有，全局唯一
   status         INTEGER     NOT NULL DEFAULT 0,        -- 0 正常 1 已删除（回收站）
   created_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at     TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS idx_sg_albums_owner ON sg_albums (owner_id, status);
 
+-- 老库补列：先有表后加字段的环境跑这一段
+ALTER TABLE sg_albums ADD COLUMN IF NOT EXISTS visibility INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE sg_albums ADD COLUMN IF NOT EXISTS invite_code TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS uk_sg_albums_invite ON sg_albums (invite_code) WHERE invite_code IS NOT NULL;
+
+-- ---------------------------------------------------------------- 相册成员
+-- 一作不在这张表里，就是 sg_albums.owner_id 本人；这里只放管理员 / 成员 / 访客。
+CREATE TABLE IF NOT EXISTS sg_album_members (
+  id         BIGINT      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  album_id   BIGINT      NOT NULL,
+  user_id    BIGINT      NOT NULL,
+  nickname   TEXT,
+  role       INTEGER     NOT NULL DEFAULT 3,   -- 2 管理员 3 成员 4 访客
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_sg_album_members ON sg_album_members (album_id, user_id);
+CREATE INDEX IF NOT EXISTS idx_sg_album_members_user ON sg_album_members (user_id);
+
+-- ---------------------------------------------------------------- 相册内类别
+-- 和全局 sg_categories 不是一回事：只属于一本相册，一作和管理员自己管。
+CREATE TABLE IF NOT EXISTS sg_album_categories (
+  id         BIGINT      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  album_id   BIGINT      NOT NULL,
+  name       TEXT        NOT NULL,
+  sort_no    INTEGER     NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_sg_album_categories ON sg_album_categories (album_id, name);
+
 -- ---------------------------------------------------------------- 照片
 CREATE TABLE IF NOT EXISTS sg_photos (
-  id            BIGINT      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  album_id      BIGINT      NOT NULL,
-  owner_id      BIGINT      NOT NULL,
-  original_name TEXT        NOT NULL,
-  data          TEXT        NOT NULL,       -- data:image/jpeg;base64,... 长边 1280 / 质量 0.72
-  thumb         TEXT,                       -- 同上，长边 420 / 质量 0.62，列表只查这一列
-  width         INTEGER,
-  height        INTEGER,
-  size_bytes    BIGINT,
-  status        INTEGER     NOT NULL DEFAULT 0,
-  created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
-  deleted_at    TIMESTAMPTZ
+  id                 BIGINT      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  album_id           BIGINT      NOT NULL,
+  owner_id           BIGINT      NOT NULL,   -- 上传者
+  original_name      TEXT        NOT NULL,
+  data               TEXT        NOT NULL,   -- data:image/jpeg;base64,... 长边 1280 / 质量 0.72
+  thumb              TEXT,                   -- 同上，长边 420 / 质量 0.62，列表只查这一列
+  width              INTEGER,
+  height             INTEGER,
+  size_bytes         BIGINT,
+  album_category_id  BIGINT,                 -- 属于相册里哪个类别，可空
+  zone               INTEGER     NOT NULL DEFAULT 0,  -- 0 相册主区 1 成员区
+  review             INTEGER     NOT NULL DEFAULT 0,  -- 0 已通过 1 待审核（成员上传默认待审）
+  status             INTEGER     NOT NULL DEFAULT 0,
+  created_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
+  deleted_at         TIMESTAMPTZ
 );
 CREATE INDEX IF NOT EXISTS idx_sg_photos_album ON sg_photos (album_id, status, id DESC);
+ALTER TABLE sg_photos ADD COLUMN IF NOT EXISTS album_category_id BIGINT;
+ALTER TABLE sg_photos ADD COLUMN IF NOT EXISTS zone INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE sg_photos ADD COLUMN IF NOT EXISTS review INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX IF NOT EXISTS idx_sg_photos_zone ON sg_photos (album_id, zone, status);
 
 -- ---------------------------------------------------------------- 评论
 CREATE TABLE IF NOT EXISTS sg_comments (

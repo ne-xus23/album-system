@@ -27,7 +27,10 @@ public class JdbcPhotoRepository implements PhotoRepository {
             Sql.time(rs, "shot_at"),
             rs.getInt("status"),
             Sql.time(rs, "deleted_at"),
-            Sql.time(rs, "created_at"));
+            Sql.time(rs, "created_at"),
+            rs.getObject("album_category_id", Long.class),
+            rs.getInt("zone"),
+            rs.getInt("review"));
 
     private final JdbcTemplate jdbc;
 
@@ -41,7 +44,8 @@ public class JdbcPhotoRepository implements PhotoRepository {
         jdbc.update(con -> {
             var ps = con.prepareStatement(
                     "INSERT INTO t_photo (album_id, owner_id, file_key, thumb_key, original_name, size_bytes, "
-                            + "width, height, shot_at, status, created_at) VALUES (?,?,?,?,?,?,?,?,?,0,?)",
+                            + "width, height, shot_at, album_category_id, zone, review, status, created_at) "
+                            + "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,0,?)",
                     new String[]{"id"});
             ps.setLong(1, p.albumId());
             ps.setLong(2, p.ownerId());
@@ -52,7 +56,10 @@ public class JdbcPhotoRepository implements PhotoRepository {
             ps.setObject(7, p.width());
             ps.setObject(8, p.height());
             ps.setTimestamp(9, Sql.ts(p.shotAt()));
-            ps.setTimestamp(10, Sql.ts(p.createdAt()));
+            ps.setObject(10, p.albumCategoryId());
+            ps.setInt(11, p.zone());
+            ps.setInt(12, p.review());
+            ps.setTimestamp(13, Sql.ts(p.createdAt()));
             return ps;
         }, kh);
         return Sql.key(kh);
@@ -79,7 +86,7 @@ public class JdbcPhotoRepository implements PhotoRepository {
     @Override
     public List<Photo> pageByAlbum(long albumId, int status, int offset, int limit) {
         return jdbc.query(
-                "SELECT * FROM t_photo WHERE album_id = ? AND status = ? "
+                "SELECT * FROM t_photo WHERE album_id = ? AND status = ? AND zone = 0 "
                         + "ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
                 MAPPER, albumId, status, limit, offset);
     }
@@ -87,7 +94,7 @@ public class JdbcPhotoRepository implements PhotoRepository {
     @Override
     public int countByAlbum(long albumId, int status) {
         Integer n = jdbc.queryForObject(
-                "SELECT COUNT(*) FROM t_photo WHERE album_id = ? AND status = ?",
+                "SELECT COUNT(*) FROM t_photo WHERE album_id = ? AND status = ? AND zone = 0",
                 Integer.class, albumId, status);
         return n == null ? 0 : n;
     }
@@ -123,7 +130,7 @@ public class JdbcPhotoRepository implements PhotoRepository {
     @Override
     public List<Long> listIdsByAlbum(long albumId) {
         return jdbc.queryForList(
-                "SELECT id FROM t_photo WHERE album_id = ? AND status = 0 ORDER BY created_at DESC, id DESC",
+                "SELECT id FROM t_photo WHERE album_id = ? AND status = 0 AND zone = 0 ORDER BY created_at DESC, id DESC",
                 Long.class, albumId);
     }
 
@@ -140,9 +147,28 @@ public class JdbcPhotoRepository implements PhotoRepository {
     }
 
     @Override
+    public int countPending(long albumId) {
+        Integer n = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM t_photo WHERE album_id = ? AND status = 0 AND zone = 1 AND review = 1",
+                Integer.class, albumId);
+        return n == null ? 0 : n;
+    }
+
+    @Override
+    public List<Photo> listMemberZone(long albumId) {
+        return jdbc.query("SELECT * FROM t_photo WHERE album_id = ? AND status = 0 AND zone = 1 "
+                + "ORDER BY created_at DESC, id DESC", MAPPER, albumId);
+    }
+
+    @Override
+    public void approve(long id) {
+        jdbc.update("UPDATE t_photo SET zone = 0, review = 0 WHERE id = ?", id);
+    }
+
+    @Override
     public Optional<Photo> findFirstInAlbum(long albumId) {
         List<Photo> list = jdbc.query(
-                "SELECT * FROM t_photo WHERE album_id = ? AND status = 0 ORDER BY created_at, id LIMIT 1",
+                "SELECT * FROM t_photo WHERE album_id = ? AND status = 0 AND zone = 0 ORDER BY created_at, id LIMIT 1",
                 MAPPER, albumId);
         return Optional.ofNullable(Sql.one(list));
     }

@@ -29,4 +29,13 @@ public interface AlbumRepository {
     void clearCategoryOnDeleted(long categoryId);
 
     int countByCategory(long categoryId);
+
+    /** 凭邀请码进来的相册：只列公开且正常的，转私密后自动消失。 */
+    List<Album> findJoinedByUser(long userId);
+
+    Optional<Album> findByInvite(String code);
+
+    void setInvite(long id, String code, LocalDateTime now);
+
+    void transferOwner(long id, long ownerId, String ownerName, LocalDateTime now);
 }

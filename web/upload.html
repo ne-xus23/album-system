@@ -23,6 +23,7 @@
     <a class="it" href="albums.html"><i class="ic ic-grid"></i><span>相册</span></a>
     <a class="it on" href="upload.html"><i class="ic ic-upload"></i><span>上传</span></a>
     <a class="it" href="recycle.html"><i class="ic ic-trash"></i><span>回收站</span></a>
+    <a class="it" href="manage.html"><i class="ic ic-shield"></i><span>管理</span></a>
     <div class="sep"></div>
     <a class="it" href="admin-categories.html"><i class="ic ic-tag"></i><span>类别</span></a>
     <a class="it" href="admin-users.html"><i class="ic ic-users"></i><span>用户</span></a>
@@ -81,6 +82,11 @@
           <label>目标相册</label>
           <select class="input sm" id="albumSel"></select>
         </div>
+        <div class="field" style="margin-bottom:8px">
+          <label>相册里的类别 <span class="hint">可选</span></label>
+          <select class="input sm" id="catSel"><option value="">不归类</option></select>
+        </div>
+        <div class="zonehint" id="zoneHint" style="display:none"></div>
         <div class="field" style="margin-bottom:0">
           <a href="#" id="newAlbumLink" style="font-size:12px">+ 新建一本相册</a>
         </div>
@@ -190,6 +196,8 @@
 
     var fd = new FormData();
     chosen.forEach(function (f) { fd.append("files", f, f.name); });
+    var catPick = document.getElementById("catSel").value;
+    if (catPick) fd.append("categoryId", catPick);
 
     function setPct(pct) {
       chosen.forEach(function (f, i) {
@@ -222,7 +230,7 @@
         }
       });
       document.getElementById("qState").textContent = "成功 " + d.success + " 张，失败 " + d.failed + " 张";
-      App.toast("传完 " + d.success + " 张", true);
+      App.toast(d.zone === 1 ? "传了 " + d.success + " 张，等一作审核" : "传完 " + d.success + " 张", true);
       if (d.success > 0) {
         setTimeout(function () {
           location.href = "album-detail.html?id=" + albumId;
@@ -235,19 +243,63 @@
     });
   }
 
+  var catFromUrl = new URLSearchParams(location.search).get("cat") || "";
+
+  async function loadAlbumCats() {
+    var sel = document.getElementById("catSel");
+    sel.innerHTML = '<option value="">不归类</option>';
+    if (!albumId) return;
+    try {
+      var list = await App.get("/api/albums/" + albumId + "/categories");
+      sel.innerHTML += list.map(function (c) {
+        return '<option value="' + c.id + '">' + App.esc(c.name) + "</option>";
+      }).join("");
+      if (catFromUrl && list.some(function (c) { return String(c.id) === catFromUrl; })) {
+        sel.value = catFromUrl;
+      }
+    } catch (e) { /* 没有权限就不显示类别 */ }
+
+    var hint = document.getElementById("zoneHint");
+    try {
+      var a = await App.get("/api/albums/" + albumId);
+      if (a.can && a.can.uploadMember && !a.can.uploadMain) {
+        hint.style.display = "";
+        hint.innerHTML = "你是这本相册的<b>成员</b>：照片会先进<b>成员区</b>，一作或管理员同意后才进相册。";
+      } else if (a.can && !a.can.uploadMain && !a.can.uploadMember) {
+        hint.style.display = "";
+        hint.innerHTML = "你是<b>访客</b>，只能看，不能上传。";
+      } else {
+        hint.style.display = "none";
+      }
+    } catch (e) { hint.style.display = "none"; }
+  }
+
   try {
     var albums = await App.get("/api/albums");
+    var joined = [];
+    try { joined = await App.get("/api/albums/joined"); } catch (e) { joined = []; }
+    /* 成员/管理员上传的是别人邀请进来的相册，也要能选到 */
+    var all = albums.concat(joined.filter(function (j) {
+      return !albums.some(function (a) { return a.id === j.id; }) && j.can && (j.can.uploadMain || j.can.uploadMember);
+    }));
     var sel = document.getElementById("albumSel");
-    if (!albums.length) {
+    if (!all.length) {
       sel.innerHTML = '<option value="">还没有相册</option>';
       App.toast("先建一本相册再传");
     } else {
-      sel.innerHTML = albums.map(function (a) {
-        return '<option value="' + a.id + '"' + (a.id === albumId ? " selected" : "") + '>' + App.esc(a.name) + '（' + a.photoCount + ' 张）</option>';
+      sel.innerHTML = all.map(function (a) {
+        var tag = a.mine ? "" : "（" + a.roleName + "）";
+        return '<option value="' + a.id + '"' + (a.id === albumId ? " selected" : "") + '>'
+          + App.esc(a.name) + tag + " · " + a.photoCount + " 张</option>";
       }).join("");
       albumId = Number(sel.value);
     }
-    sel.onchange = function () { albumId = Number(sel.value); };
+    sel.onchange = function () {
+      albumId = Number(sel.value);
+      catFromUrl = "";
+      loadAlbumCats();
+    };
+    await loadAlbumCats();
 
     document.getElementById("newAlbumLink").onclick = async function (e) {
       e.preventDefault();
@@ -256,9 +308,10 @@
       try {
         var a = await App.post("/api/albums", { name: name.trim(), categoryId: null });
         await App.toast("建好了，已经选中", true);
-        sel.insertAdjacentHTML("afterbegin", '<option value="' + a.id + '">' + App.esc(a.name) + '（0 张）</option>');
+        sel.insertAdjacentHTML("afterbegin", '<option value="' + a.id + '">' + App.esc(a.name) + "（0 张）</option>");
         sel.value = String(a.id);
         albumId = a.id;
+        await loadAlbumCats();
       } catch (err) { App.toast(err.message); }
     };
   } catch (e) {

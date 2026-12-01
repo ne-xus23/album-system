@@ -141,7 +141,7 @@
 
   /* ---------------- 视图 ---------------- */
 
-  function photoView(p, uid, album, comments) {
+  function photoView(p, uid, album, comments, nameMap) {
     var url = p.data || p.thumb || "";
     return {
       id: Number(p.id), albumId: Number(p.album_id),
@@ -151,6 +151,11 @@
       sizeBytes: p.size_bytes, width: p.width, height: p.height,
       shotAt: null, createdAt: fmt(p.created_at), deletedAt: p.deleted_at ? fmt(p.deleted_at) : null,
       ownerNickname: album ? (album.owner_name || "") : "",
+      uploaderId: Number(p.owner_id),
+      uploaderName: (nameMap && nameMap[p.owner_id]) || (album && album.owner_name) || "",
+      albumCategoryId: p.album_category_id == null ? null : Number(p.album_category_id),
+      zone: Number(p.zone) || 0,
+      review: Number(p.review) || 0,
       mine: Number(p.owner_id) === Number(uid),
       status: p.status,
       commentCount: comments ? comments.filter(function (c) { return Number(c.photo_id) === Number(p.id); }).length : 0
@@ -174,6 +179,99 @@
     return { items: list.slice((p - 1) * s, p * s), total: list.length, page: p, size: s };
   }
 
+  /* ---------------- 相册角色 ----------------
+   * 一作 = sg_albums.owner_id，只有一个人；
+   * 其余人放在 sg_album_members：2 管理员 / 3 成员 / 4 访客。
+   * 这里所有权限判断都从 role 推，页面只认 role + can，别自己在页面里猜。
+   */
+  var ROLE_NUM = { admin: 2, member: 3, guest: 4 };
+  var ROLE_TEXT = { owner: "一作", admin: "管理员", member: "成员", guest: "访客" };
+
+  function roleName(role) { return ROLE_TEXT[role] || "路人"; }
+
+  function perms(role, album) {
+    var isOwner = role === "owner";
+    var isAdmin = role === "admin";
+    var isMember = role === "member";
+    var isGuest = role === "guest";
+    var pub = Number(album && album.visibility) === 1;
+    return {
+      view: isOwner || (pub && !!role),
+      editAlbum: isOwner || isAdmin,
+      setVisibility: isOwner,
+      manageCats: isOwner || isAdmin,
+      uploadMain: isOwner || isAdmin,
+      uploadMember: isMember,
+      comment: isOwner || isAdmin || isMember,
+      review: isOwner || isAdmin,
+      deleteMain: isOwner || isAdmin,
+      deleteOwnMemberPhoto: isMember,
+      manageMembers: isOwner || isAdmin,
+      grantAdmin: isOwner,
+      transfer: isOwner,
+      invite: isOwner || isAdmin,
+      removeAlbum: isOwner
+    };
+  }
+
+  async function memberRow(albumId, uid) {
+    return one((await db()).from("sg_album_members").select("*")
+      .eq("album_id", Number(albumId)).eq("user_id", Number(uid)));
+  }
+
+  async function roleOf(album, uid) {
+    if (Number(album.owner_id) === Number(uid)) return "owner";
+    var mr = await memberRow(album.id, uid);
+    if (!mr) return null;
+    if (Number(mr.role) === 2) return "admin";
+    if (Number(mr.role) === 3) return "member";
+    return "guest";
+  }
+
+  async function roleMapFor(ids, uid) {
+    if (!ids.length) return {};
+    var list = await rows((await db()).from("sg_album_members").select("album_id,role")
+      .eq("user_id", Number(uid)).in("album_id", ids));
+    var map = {};
+    list.forEach(function (r) {
+      map[r.album_id] = Number(r.role) === 2 ? "admin" : (Number(r.role) === 3 ? "member" : "guest");
+    });
+    return map;
+  }
+
+  /* 读相册前先过这道：私密相册只有一作能进，公开相册要有身份（一作/成员/访客） */
+  async function requireAlbum(uid, albumId) {
+    var al = await one((await db()).from("sg_albums").select("*").eq("id", Number(albumId)));
+    if (!al || Number(al.status) !== 0) throw err(404, "相册不存在");
+    var role = await roleOf(al, uid);
+    if (!perms(role, al).view) {
+      if (Number(al.visibility) !== 1) throw err(403, "这本相册是私密的，只有一作能看");
+      throw err(403, "你还不是这本相册的成员，先用邀请码加入");
+    }
+    return { album: al, role: role };
+  }
+
+  /* 生成 6 位邀请码：26 小写 + 26 大写 + 10 数字，逐位随机；查库确认全局唯一 */
+  var CODE_CHARS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+
+  function randomCode() {
+    var out = "";
+    var buf = new Uint32Array(6);
+    if (window.crypto && crypto.getRandomValues) crypto.getRandomValues(buf);
+    else for (var k = 0; k < 6; k++) buf[k] = Math.floor(Math.random() * 4294967296);
+    for (var i = 0; i < 6; i++) out += CODE_CHARS[buf[i] % CODE_CHARS.length];
+    return out;
+  }
+
+  async function uniqueCode() {
+    for (var i = 0; i < 12; i++) {
+      var c = randomCode();
+      var hit = await one((await db()).from("sg_albums").select("id").eq("invite_code", c));
+      if (!hit) return c;
+    }
+    throw err(500, "邀请码生成失败，再试一次");
+  }
+
   function parse(url) {
     var qi = url.indexOf("?");
     var path = qi < 0 ? url : url.slice(0, qi);
@@ -190,12 +288,13 @@
     return { path: path, q: q };
   }
 
-  /* 相册视图：cover 从封面照片的 thumb 来，photoCount 现算 */
+  /* 相册视图：cover 从封面照片的 thumb 来，photoCount 现算；再带上当前用户在这本相册里的身份 */
   async function albumViews(list, uid) {
     if (!list.length) return [];
     var D = await db();
     var ids = list.map(function (a) { return Number(a.id); });
-    var photos = await rows(D.from("sg_photos").select("id,album_id,thumb").in("album_id", ids).eq("status", 0));
+    var photos = await rows(D.from("sg_photos").select("id,album_id,thumb,zone,review,status")
+      .in("album_id", ids).eq("status", 0));
 
     var coverIds = list.map(function (a) { return Number(a.cover_photo_id); }).filter(function (x) { return x; });
     var covers = coverIds.length
@@ -208,17 +307,33 @@
     var catMap = {};
     cats.forEach(function (c) { catMap[c.id] = c.name; });
 
+    var myRoles = await roleMapFor(ids, uid);
+    var mems = await rows(D.from("sg_album_members").select("album_id,role").in("album_id", ids));
+
     return list.map(function (a) {
       var mine = Number(a.owner_id) === Number(uid);
-      var n = photos.filter(function (p) { return Number(p.album_id) === Number(a.id); }).length;
+      var role = mine ? "owner" : (myRoles[a.id] || null);
+      var can = perms(role, a);
+      var ever = photos.filter(function (p) { return Number(p.album_id) === Number(a.id); });
+      var mainN = ever.filter(function (p) { return Number(p.zone) !== 1; }).length;
+      var pendingN = ever.filter(function (p) { return Number(p.zone) === 1 && Number(p.review) === 1; }).length;
+      var memberN = mems.filter(function (m) { return Number(m.album_id) === Number(a.id); }).length;
+      var pub = Number(a.visibility) === 1;
       return {
-        id: Number(a.id), ownerId: Number(a.owner_id), name: a.name,
+        id: Number(a.id), ownerId: Number(a.owner_id), ownerName: a.owner_name || "",
+        name: a.name,
         categoryId: a.category_id == null ? null : Number(a.category_id),
         categoryName: a.category_id == null ? null : (catMap[a.category_id] || null),
-        photoCount: n,
+        photoCount: mainN,
+        pendingCount: pendingN,
+        memberCount: memberN,
         coverUrl: a.cover_photo_id ? (coverMap[a.cover_photo_id] || null) : null,
-        createdAt: fmt(a.created_at), updatedAt: fmt(a.updated_at),
-        mine: mine
+        visibility: pub ? 1 : 0,
+        inviteCode: (can.invite && pub) ? (a.invite_code || null) : null,
+        hasInvite: !!a.invite_code,
+        role: role, roleName: roleName(role), can: can,
+        mine: mine,
+        createdAt: fmt(a.created_at), updatedAt: fmt(a.updated_at)
       };
     });
   }
@@ -310,6 +425,17 @@
       return albumViews(mineList, uid);
     }
 
+    /* 凭邀请码进来的相册：只列公开的，转私密后自动从列表消失 */
+    if (u.path === "/api/albums/joined" && method === "GET") {
+      var uj = await currentUser();
+      var joins = await rows(D.from("sg_album_members").select("album_id,role").eq("user_id", uj.id));
+      if (!joins.length) return [];
+      var jids = joins.map(function (x) { return Number(x.album_id); });
+      var jl = await rows(D.from("sg_albums").select("*").in("id", jids).eq("status", 0).eq("visibility", 1));
+      jl.sort(function (a, b) { return String(b.updated_at) < String(a.updated_at) ? -1 : 1; });
+      return albumViews(jl, uj.id);
+    }
+
     if (u.path === "/api/albums" && method === "POST") {
       var me0 = await currentUser();
       var name = String(body.name || "").trim();
@@ -318,6 +444,7 @@
       var made = await rows(D.from("sg_albums").insert({
         owner_id: me0.id, owner_name: me0.nickname, name: name,
         category_id: body.categoryId == null ? null : Number(body.categoryId),
+        visibility: Number(body.visibility) === 1 ? 1 : 0,
         status: 0
       }).select());
       var views = await albumViews(made, me0.id);
@@ -326,30 +453,43 @@
 
     if ((m = u.path.match(/^\/api\/albums\/(\d+)$/))) {
       var aid = Number(m[1]);
-      var uid3 = (await currentUser()).id;
-      var al = await one(D.from("sg_albums").select("*").eq("id", aid));
-      if (!al || al.status !== 0) throw err(404, "相册不存在");
+      var me1 = await currentUser();
+      var got = await requireAlbum(me1.id, aid);
+      var al = got.album;
+      var can1 = perms(got.role, al);
 
       if (method === "GET") {
-        var v = await albumViews([al], uid3);
+        var v = await albumViews([al], me1.id);
+        v[0].role = got.role;
+        v[0].roleName = roleName(got.role);
+        v[0].can = can1;
         return v[0];
       }
 
-      if (Number(al.owner_id) !== Number(uid3)) throw err(403, "这不是你的相册");
+      if (!can1.editAlbum) throw err(403, "只有一作和管理员能改相册");
 
       if (method === "PUT") {
-        var nn = String(body.name || "").trim();
-        if (!nn) throw err(400, "相册名不能空着");
-        var patch = { name: nn, updated_at: nowIso() };
+        var patch = { updated_at: nowIso() };
+        if (body.name !== undefined) {
+          var nn = String(body.name || "").trim();
+          if (!nn) throw err(400, "相册名不能空着");
+          if (nn.length > 30) throw err(400, "相册名最多 30 个字");
+          patch.name = nn;
+        }
         if (body.categoryId !== undefined) {
           patch.category_id = body.categoryId == null ? null : Number(body.categoryId);
         }
+        if (body.visibility !== undefined) {
+          if (!can1.setVisibility) throw err(403, "只有一作能改公开/私密");
+          patch.visibility = Number(body.visibility) === 1 ? 1 : 0;
+        }
         var out = await rows(D.from("sg_albums").update(patch).eq("id", aid).select());
-        var vv = await albumViews(out, uid3);
+        var vv = await albumViews(out, me1.id);
         return vv[0];
       }
 
       if (method === "DELETE") {
+        if (!can1.removeAlbum) throw err(403, "只有一作能删相册");
         await rows(D.from("sg_albums").update({ status: 1, updated_at: nowIso() }).eq("id", aid).select());
         await rows(D.from("sg_photos")
           .update({ status: 1, deleted_at: nowIso() }).eq("album_id", aid).eq("status", 0).select());
@@ -357,12 +497,192 @@
       }
     }
 
+    /* 当前用户在这本相册里的身份与能力，页面据此决定显示什么 */
+    if ((m = u.path.match(/^\/api\/albums\/(\d+)\/role$/)) && method === "GET") {
+      var meRole = await currentUser();
+      var gotR = await requireAlbum(meRole.id, m[1]);
+      var canR = perms(gotR.role, gotR.album);
+      var mrN = await rows(D.from("sg_album_members").select("id").eq("album_id", Number(m[1])));
+      var pendR = await rows(D.from("sg_photos").select("id").eq("album_id", Number(m[1]))
+        .eq("status", 0).eq("zone", 1).eq("review", 1));
+      return {
+        role: gotR.role, roleName: roleName(gotR.role), can: canR,
+        ownerId: Number(gotR.album.owner_id), ownerName: gotR.album.owner_name || "",
+        visibility: Number(gotR.album.visibility) === 1 ? 1 : 0,
+        inviteCode: canR.invite ? (gotR.album.invite_code || null) : null,
+        memberCount: mrN.length, pendingCount: pendR.length
+      };
+    }
+
+    /* 生成 / 重新生成邀请码：只有公开相册能给，一作和管理员都能给 */
+    if ((m = u.path.match(/^\/api\/albums\/(\d+)\/invite$/)) && method === "POST") {
+      var meI = await currentUser();
+      var gotI = await requireAlbum(meI.id, m[1]);
+      if (!perms(gotI.role, gotI.album).invite) throw err(403, "只有一作和管理员能生成邀请码");
+      if (Number(gotI.album.visibility) !== 1) throw err(400, "私密相册没有邀请码，先改成公开");
+      var code = await uniqueCode();
+      await rows(D.from("sg_albums").update({ invite_code: code, updated_at: nowIso() })
+        .eq("id", Number(m[1])).select());
+      return { inviteCode: code };
+    }
+
+    /* 成员列表：一作在最前，其余按加入时间 */
+    if ((m = u.path.match(/^\/api\/albums\/(\d+)\/members$/)) && method === "GET") {
+      var meM = await currentUser();
+      var gotM = await requireAlbum(meM.id, m[1]);
+      var canM = perms(gotM.role, gotM.album);
+      var ownerUser = await one(D.from("sg_users").select("id,nickname,email").eq("id", gotM.album.owner_id));
+      var mrows = await rows(D.from("sg_album_members").select("*").eq("album_id", Number(m[1])));
+      var mids = mrows.map(function (x) { return Number(x.user_id); });
+      var musers = mids.length ? await rows(D.from("sg_users").select("id,nickname,email").in("id", mids)) : [];
+      var umap = {};
+      musers.forEach(function (x) { umap[x.id] = x; });
+      mrows.sort(function (a, b) { return String(a.created_at) < String(b.created_at) ? -1 : 1; });
+      var list = [{
+        userId: Number(gotM.album.owner_id), nickname: (ownerUser && ownerUser.nickname) || gotM.album.owner_name || "一作",
+        email: (canM.manageMembers && ownerUser) ? ownerUser.email : "",
+        role: "owner", roleName: "一作", joinedAt: fmt(gotM.album.created_at), isMe: Number(gotM.album.owner_id) === Number(meM.id)
+      }];
+      mrows.forEach(function (x) {
+        var uu = umap[x.user_id];
+        var r = Number(x.role) === 2 ? "admin" : (Number(x.role) === 3 ? "member" : "guest");
+        list.push({
+          userId: Number(x.user_id), nickname: (uu && uu.nickname) || x.nickname || "已注销",
+          email: canM.manageMembers && uu ? uu.email : "",
+          role: r, roleName: roleName(r), joinedAt: fmt(x.created_at),
+          isMe: Number(x.user_id) === Number(meM.id)
+        });
+      });
+      return { items: list, can: canM, me: meM.id };
+    }
+
+    if ((m = u.path.match(/^\/api\/albums\/(\d+)\/members\/(\d+)$/))) {
+      var meM2 = await currentUser();
+      var gotM2 = await requireAlbum(meM2.id, m[1]);
+      var canM2 = perms(gotM2.role, gotM2.album);
+      var targetUid = Number(m[2]);
+      var targetRow = await memberRow(m[1], targetUid);
+      if (!targetRow) throw err(404, "这个人不在这本相册里");
+      var tr = Number(targetRow.role);
+
+      if (method === "PUT") {
+        if (!canM2.grantAdmin) throw err(403, "只有一作能调整成员身份");
+        var want = String(body.role || "");
+        if (!ROLE_NUM[want]) throw err(400, "身份只能是管理员、成员或访客");
+        if (want === "admin" && Number(targetUid) === Number(gotM2.album.owner_id)) throw err(400, "一作不需要设管理员");
+        await rows(D.from("sg_album_members").update({ role: ROLE_NUM[want] }).eq("id", targetRow.id).select());
+        return { userId: targetUid, role: want, roleName: roleName(want) };
+      }
+
+      if (method === "DELETE") {
+        if (!canM2.manageMembers) throw err(403, "只有一作和管理员能移除成员");
+        if (tr === 2 && !canM2.grantAdmin) throw err(403, "管理员不能移除其他管理员");
+        if (Number(targetUid) === Number(gotM2.album.owner_id)) throw err(400, "不能移除一作");
+        await rows(D.from("sg_album_members").delete().eq("id", targetRow.id).select());
+        return null;
+      }
+    }
+
+    /* 转移一作：新一作进主位，原一作默认降为普通成员 */
+    if ((m = u.path.match(/^\/api\/albums\/(\d+)\/transfer$/)) && method === "POST") {
+      var meT = await currentUser();
+      var gotT = await requireAlbum(meT.id, m[1]);
+      if (!perms(gotT.role, gotT.album).transfer) throw err(403, "只有一作能转移身份");
+      var toUid = Number(body.userId);
+      if (!toUid || toUid === Number(meT.id)) throw err(400, "挑一个其他成员");
+      var toRow = await memberRow(m[1], toUid);
+      if (!toRow) throw err(404, "这个人不在这本相册里");
+      var toUser = await one(D.from("sg_users").select("id,nickname,status").eq("id", toUid));
+      if (!toUser || Number(toUser.status) !== 1) throw err(400, "这个账号现在不能用");
+
+      await rows(D.from("sg_album_members").delete().eq("id", toRow.id).select());
+      var oldRow = await memberRow(m[1], meT.id);
+      if (oldRow) {
+        await rows(D.from("sg_album_members").update({ role: 3 }).eq("id", oldRow.id).select());
+      } else {
+        await rows(D.from("sg_album_members").insert({
+          album_id: Number(m[1]), user_id: meT.id, nickname: meT.nickname, role: 3
+        }).select());
+      }
+      await rows(D.from("sg_albums").update({
+        owner_id: toUid, owner_name: toUser.nickname, updated_at: nowIso()
+      }).eq("id", Number(m[1])).select());
+      return { ownerId: toUid, ownerName: toUser.nickname };
+    }
+
+    /* ---- 相册内类别：只属于这本相册，和全局类别是两套 ---- */
+    if ((m = u.path.match(/^\/api\/albums\/(\d+)\/categories$/))) {
+      var meC = await currentUser();
+      var gotC = await requireAlbum(meC.id, m[1]);
+      var canC = perms(gotC.role, gotC.album);
+      var albumCid = Number(m[1]);
+
+      if (method === "GET") {
+        var acl = await rows(D.from("sg_album_categories").select("*").eq("album_id", albumCid));
+        acl.sort(function (a, b) { return (Number(a.sort_no) - Number(b.sort_no)) || (Number(a.id) - Number(b.id)); });
+        var aph = await rows(D.from("sg_photos").select("album_category_id,zone,status").eq("album_id", albumCid).eq("status", 0));
+        return acl.map(function (c) {
+          var same = aph.filter(function (p) { return Number(p.album_category_id) === Number(c.id); });
+          return {
+            id: Number(c.id), albumId: albumCid, name: c.name, sortNo: Number(c.sort_no),
+            createdAt: fmt(c.created_at),
+            photoCount: same.filter(function (p) { return Number(p.zone) !== 1; }).length,
+            memberCount: same.filter(function (p) { return Number(p.zone) === 1; }).length
+          };
+        });
+      }
+
+      if (!canC.manageCats) throw err(403, "只有一作和管理员能管相册类别");
+
+      if (method === "POST") {
+        var cn = String(body.name || "").trim();
+        if (!cn || cn.length > 10) throw err(400, "类别名写 1 到 10 个字");
+        var dup = await one(D.from("sg_album_categories").select("id").eq("album_id", albumCid).eq("name", cn));
+        if (dup) throw err(409, "这本相册里已经有这个类别了");
+        var maxRow = await rows(D.from("sg_album_categories").select("sort_no").eq("album_id", albumCid));
+        var nextSort = maxRow.reduce(function (s, x) { return Math.max(s, Number(x.sort_no) || 0); }, 0) + 1;
+        var madeC = await rows(D.from("sg_album_categories").insert({
+          album_id: albumCid, name: cn, sort_no: body.sortNo == null ? nextSort : Number(body.sortNo)
+        }).select());
+        var c1 = madeC[0];
+        return { id: Number(c1.id), albumId: albumCid, name: c1.name, sortNo: Number(c1.sort_no), createdAt: fmt(c1.created_at), photoCount: 0, memberCount: 0 };
+      }
+
+      if (method === "PUT") {
+        var cidIn = Number(body.id);
+        var cRow = await one(D.from("sg_album_categories").select("*").eq("id", cidIn).eq("album_id", albumCid));
+        if (!cRow) throw err(404, "类别不存在");
+        var ncn = String(body.name == null ? cRow.name : body.name).trim();
+        if (!ncn || ncn.length > 10) throw err(400, "类别名写 1 到 10 个字");
+        var dup2 = await one(D.from("sg_album_categories").select("id").eq("album_id", albumCid).eq("name", ncn));
+        if (dup2 && Number(dup2.id) !== cidIn) throw err(409, "这本相册里已经有这个类别了");
+        await rows(D.from("sg_album_categories").update({
+          name: ncn, sort_no: body.sortNo == null ? Number(cRow.sort_no) : Number(body.sortNo)
+        }).eq("id", cidIn).select());
+        return { id: cidIn, albumId: albumCid, name: ncn };
+      }
+    }
+
+    if ((m = u.path.match(/^\/api\/albums\/(\d+)\/categories\/(\d+)$/)) && method === "DELETE") {
+      var meC2 = await currentUser();
+      var gotC2 = await requireAlbum(meC2.id, m[1]);
+      if (!perms(gotC2.role, gotC2.album).manageCats) throw err(403, "只有一作和管理员能管相册类别");
+      var delCid = Number(m[2]);
+      var delC = await one(D.from("sg_album_categories").select("id").eq("id", delCid).eq("album_id", Number(m[1])));
+      if (!delC) throw err(404, "类别不存在");
+      var used = await rows(D.from("sg_photos").select("id").eq("album_category_id", delCid).eq("status", 0));
+      if (used.length) {
+        await rows(D.from("sg_photos").update({ album_category_id: null }).eq("album_category_id", delCid).select());
+      }
+      await rows(D.from("sg_album_categories").delete().eq("id", delCid).select());
+      return { moved: used.length };
+    }
+
     if ((m = u.path.match(/^\/api\/albums\/(\d+)\/cover$/)) && method === "PUT") {
       var aid2 = Number(m[1]);
-      var uid4 = (await currentUser()).id;
-      var al2 = await one(D.from("sg_albums").select("owner_id").eq("id", aid2));
-      if (!al2) throw err(404, "相册不存在");
-      if (Number(al2.owner_id) !== Number(uid4)) throw err(403, "这不是你的相册");
+      var me2 = await currentUser();
+      var got2 = await requireAlbum(me2.id, aid2);
+      if (!perms(got2.role, got2.album).editAlbum) throw err(403, "只有一作和管理员能换封面");
       await rows(D.from("sg_albums").update({
         cover_photo_id: body.photoId == null ? null : Number(body.photoId),
         updated_at: nowIso()
@@ -370,25 +690,87 @@
       return null;
     }
 
+    /* 相册照片：主区走分页，成员区一次给全（数量通常不多） */
     if ((m = u.path.match(/^\/api\/albums\/(\d+)\/photos$/))) {
       var aid3 = Number(m[1]);
       var me5 = await currentUser();
-      var al3 = await one(D.from("sg_albums").select("*").eq("id", aid3));
-      if (!al3) throw err(404, "相册不存在");
 
       if (method === "GET") {
-        /* 别人分享过来的相册也能看：只读，不影响权限 */
+        var gotP = await requireAlbum(me5.id, aid3);
+        var canP = perms(gotP.role, gotP.album);
         var pl = await rows(D.from("sg_photos").select("*").eq("album_id", aid3).eq("status", 0));
+        var catFilter = u.q.albumCategoryId;
+        if (catFilter !== undefined && catFilter !== "") {
+          var cf = catFilter === "none" ? null : Number(catFilter);
+          pl = pl.filter(function (p) {
+            var pc = p.album_category_id == null ? null : Number(p.album_category_id);
+            return pc === cf;
+          });
+        }
         pl.sort(function (a, b) {
           if (a.created_at === b.created_at) return Number(b.id) - Number(a.id);
           return String(a.created_at) < String(b.created_at) ? 1 : -1;
         });
+        var main = pl.filter(function (p) { return Number(p.zone) !== 1; });
+        var memberZone = pl.filter(function (p) { return Number(p.zone) === 1; });
+
+        var uids = {};
+        pl.forEach(function (p) { uids[p.owner_id] = 1; });
+        var idList = Object.keys(uids).map(Number);
+        var us = idList.length ? await rows(D.from("sg_users").select("id,nickname").in("id", idList)) : [];
+        var nm = {};
+        us.forEach(function (x) { nm[x.id] = x.nickname; });
+
         var cs = pl.length
           ? await rows(D.from("sg_comments").select("photo_id").in("photo_id", pl.map(function (p) { return Number(p.id); })))
           : [];
-        var list = pl.map(function (p) { return photoView(p, me5.id, al3, cs); });
-        return page(list, u.q);
+        var pg = page(main.map(function (p) { return photoView(p, me5.id, gotP.album, cs, nm); }), u.q);
+        pg.memberItems = memberZone.map(function (p) { return photoView(p, me5.id, gotP.album, cs, nm); });
+        pg.pending = memberZone.filter(function (p) { return Number(p.review) === 1; }).length;
+        pg.role = gotP.role;
+        pg.can = canP;
+        return pg;
       }
+    }
+
+    /* 成员区照片审核通过：从成员区挪进相册主区（类别不变） */
+    if ((m = u.path.match(/^\/api\/photos\/(\d+)\/approve$/)) && method === "PUT") {
+      var meAp = await currentUser();
+      var ap = await one(D.from("sg_photos").select("*").eq("id", Number(m[1])));
+      if (!ap) throw err(404, "照片不存在");
+      var gotAp = await requireAlbum(meAp.id, ap.album_id);
+      if (!perms(gotAp.role, gotAp.album).review) throw err(403, "只有一作和管理员能审核");
+      if (Number(ap.zone) !== 1) throw err(400, "这张照片不在成员区");
+      await rows(D.from("sg_photos").update({ zone: 0, review: 0 }).eq("id", ap.id).select());
+      var coverPatch = { updated_at: nowIso() };
+      if (!gotAp.album.cover_photo_id) coverPatch.cover_photo_id = Number(ap.id);
+      await rows(D.from("sg_albums").update(coverPatch).eq("id", ap.album_id).select());
+      return null;
+    }
+
+    /* 邀请码加入：6 位，先查相册再定身份 */
+    if ((m = u.path.match(/^\/api\/invites\/([A-Za-z0-9]{6})\/join$/)) && method === "POST") {
+      var meJ = await currentUser();
+      var invite = m[1];
+      var jal = await one(D.from("sg_albums").select("*").eq("invite_code", invite));
+      if (!jal || Number(jal.status) !== 0) throw err(404, "邀请码不对，或者这本相册已经不在了");
+      if (Number(jal.visibility) !== 1) throw err(400, "这本相册已改成私密，邀请码失效了");
+      if (Number(jal.owner_id) === Number(meJ.id)) throw err(400, "这是你自己的相册");
+
+      var want2 = body.role === "member" ? "member" : "guest";
+      var exists = await memberRow(jal.id, meJ.id);
+      if (exists) {
+        /* 已经是访客、这次选成员：升级；反过来不降级 */
+        if (want2 === "member" && Number(exists.role) === 4) {
+          await rows(D.from("sg_album_members").update({ role: 3 }).eq("id", exists.id).select());
+        }
+        return { albumId: Number(jal.id), role: want2 === "member" ? "member" : (Number(exists.role) === 2 ? "admin" : (Number(exists.role) === 3 ? "member" : "guest")), already: true };
+      }
+      await rows(D.from("sg_album_members").insert({
+        album_id: Number(jal.id), user_id: meJ.id, nickname: meJ.nickname,
+        role: ROLE_NUM[want2]
+      }).select());
+      return { albumId: Number(jal.id), role: want2, already: false };
     }
 
     /* ---- 照片 ---- */
@@ -400,21 +782,39 @@
 
       if (method === "GET") {
         if (ph.status !== 0) throw err(404, "照片不在正常状态，可能已经进了回收站");
-        var pa = await one(D.from("sg_albums").select("*").eq("id", ph.album_id));
+        var gotPh = await requireAlbum(me6.id, ph.album_id);
         var pc = await rows(D.from("sg_comments").select("photo_id").eq("photo_id", pid));
-        return photoView(ph, me6.id, pa, pc);
+        return photoView(ph, me6.id, gotPh.album, pc);
       }
 
       if (method === "DELETE") {
-        if (Number(ph.owner_id) !== Number(me6.id)) throw err(403, "这不是你的照片");
         if (ph.status !== 0) throw err(400, "这张照片已经在回收站了");
+        var gotD = await requireAlbum(me6.id, ph.album_id);
+        var canD = perms(gotD.role, gotD.album);
+
+        /* 成员区：成员只能删自己传的，一作和管理员能删任何一张；这里直接真删，不进回收站 */
+        if (Number(ph.zone) === 1) {
+          var own = Number(ph.owner_id) === Number(me6.id);
+          if (!canD.deleteMain && !(own && canD.deleteOwnMemberPhoto)) {
+            throw err(403, "成员区的照片只能删自己传的");
+          }
+          await rows(D.from("sg_comments").delete().eq("photo_id", pid).select());
+          await rows(D.from("sg_photos").delete().eq("id", pid).select());
+          if (gotD.album.cover_photo_id != null && Number(gotD.album.cover_photo_id) === pid) {
+            await rows(D.from("sg_albums").update({ cover_photo_id: null }).eq("id", gotD.album.id).select());
+          }
+          return { hard: true };
+        }
+
+        /* 主区：一作和管理员可删；成员不能删已经进相册的照片 */
+        if (!canD.deleteMain) throw err(403, "成员不能删相册里的照片，只能删自己传在成员区的");
         await rows(D.from("sg_photos").update({ status: 1, deleted_at: nowIso() }).eq("id", pid).select());
 
-        var oa = await one(D.from("sg_albums").select("*").eq("id", ph.album_id));
+        var oa = gotD.album;
         if (oa) {
           var patch2 = { updated_at: nowIso() };
           if (oa.cover_photo_id != null && Number(oa.cover_photo_id) === pid) {
-            var rest = await rows(D.from("sg_photos").select("id").eq("album_id", oa.id).eq("status", 0).order("created_at", { ascending: false }).limit(1));
+            var rest = await rows(D.from("sg_photos").select("id").eq("album_id", oa.id).eq("status", 0).eq("zone", 0).order("created_at", { ascending: false }).limit(1));
             patch2.cover_photo_id = rest.length ? Number(rest[0].id) : null;
           }
           await rows(D.from("sg_albums").update(patch2).eq("id", oa.id).select());
@@ -468,6 +868,10 @@
     if ((m = u.path.match(/^\/api\/photos\/(\d+)\/comments$/))) {
       var pid3 = Number(m[1]);
       var me10 = await currentUser();
+      var phC = await one(D.from("sg_photos").select("album_id,status").eq("id", pid3));
+      if (!phC || Number(phC.status) !== 0) throw err(404, "照片不存在");
+      var gotCm = await requireAlbum(me10.id, phC.album_id);
+      var canCm = perms(gotCm.role, gotCm.album);
 
       if (method === "GET") {
         /* 只要能看到这张照片，就能看到它的评论 */
@@ -480,6 +884,7 @@
       }
 
       if (method === "POST") {
+        if (!canCm.comment) throw err(403, "访客只能看，不能评论");
         var txt = String(body.content || "").trim();
         if (!txt) throw err(400, "写点什么再发");
         if (txt.length > 300) throw err(400, "评论最多 300 字");
@@ -503,7 +908,17 @@
       var me11 = await currentUser();
       var cm = await one(D.from("sg_comments").select("*").eq("id", cid));
       if (!cm) throw err(404, "评论不存在");
-      if (Number(cm.user_id) !== Number(me11.id) && me11.role !== 1) throw err(403, "只能删自己的评论");
+      var okDel = Number(cm.user_id) === Number(me11.id) || me11.role === 1;
+      if (!okDel) {
+        /* 相册的一作和管理员也能删这本相册下的评论 */
+        var phOw = await one(D.from("sg_photos").select("album_id").eq("id", cm.photo_id));
+        if (phOw) {
+          var gotOw = await requireAlbum(me11.id, phOw.album_id);
+          var canOw = perms(gotOw.role, gotOw.album);
+          okDel = canOw.deleteMain;
+        }
+      }
+      if (!okDel) throw err(403, "只能删自己的评论");
       await rows(D.from("sg_comments").delete().eq("parent_id", cid).select());
       await rows(D.from("sg_comments").delete().eq("id", cid).select());
       return null;
@@ -649,9 +1064,23 @@
     var m = path.match(/^\/api\/albums\/(\d+)\/photos$/);
     if (!m) throw err(404, "没有这个上传地址");
     var me = await currentUser();
-    var album = await one((await db()).from("sg_albums").select("*").eq("id", Number(m[1])));
-    if (!album) throw err(404, "相册不存在");
-    if (Number(album.owner_id) !== Number(me.id)) throw err(403, "这不是你的相册");
+    var albumId = Number(m[1]);
+    var got = await requireAlbum(me.id, albumId);
+    var album = got.album;
+    var can = perms(got.role, album);
+    if (!can.uploadMain && !can.uploadMember) throw err(403, "访客只能看，不能上传");
+
+    /* 一作和管理员传的进相册主区；成员传的进成员区，等审核 */
+    var zone = can.uploadMain ? 0 : 1;
+    var review = can.uploadMain ? 0 : 1;
+
+    var catIn = form.get("categoryId");
+    var albumCatId = catIn == null || catIn === "" ? null : Number(catIn);
+    if (albumCatId != null) {
+      var liveCat = await one((await db()).from("sg_album_categories").select("id")
+        .eq("id", albumCatId).eq("album_id", albumId));
+      if (!liveCat) albumCatId = null;
+    }
 
     var files = form.getAll("files").filter(function (f) { return f && f.size; });
     if (!files.length) throw err(400, "没有收到文件");
@@ -671,20 +1100,27 @@
           album_id: album.id, owner_id: me.id, original_name: f.name,
           data: big.dataUrl, thumb: small.dataUrl,
           width: big.width, height: big.height, size_bytes: big.bytes,
+          album_category_id: albumCatId, zone: zone, review: review,
           status: 0
         }).select());
 
         var patch = { updated_at: nowIso() };
-        if (!album.cover_photo_id) patch.cover_photo_id = Number(made[0].id);
-        await rows((await db()).from("sg_albums").update(patch).eq("id", album.id).select());
-        if (patch.cover_photo_id) album.cover_photo_id = patch.cover_photo_id;
+        /* 成员区的照片不当封面，等审核通过再说 */
+        if (zone === 0 && !album.cover_photo_id) patch.cover_photo_id = Number(made[0].id);
+        if (Object.keys(patch).length > 1) {
+          await rows((await db()).from("sg_albums").update(patch).eq("id", album.id).select());
+          if (patch.cover_photo_id) album.cover_photo_id = patch.cover_photo_id;
+        }
         ok.push(f.name);
       } catch (e) {
         failures.push({ name: f.name, reason: e.message || "处理失败" });
       }
     }
     if (onProgress) onProgress(100);
-    return { success: ok.length, failed: failures.length, okNames: ok, failures: failures };
+    return {
+      success: ok.length, failed: failures.length, okNames: ok, failures: failures,
+      zone: zone, review: review
+    };
   }
 
   window.Cloud = {

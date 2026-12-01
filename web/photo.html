@@ -12,6 +12,7 @@
     <a class="it on" href="albums.html"><i class="ic ic-grid"></i><span>相册</span></a>
     <a class="it" href="upload.html"><i class="ic ic-upload"></i><span>上传</span></a>
     <a class="it" href="recycle.html"><i class="ic ic-trash"></i><span>回收站</span></a>
+    <a class="it" href="manage.html"><i class="ic ic-shield"></i><span>管理</span></a>
     <div class="sep"></div>
     <a class="it" href="admin-categories.html"><i class="ic ic-tag"></i><span>类别</span></a>
     <a class="it" href="admin-users.html"><i class="ic ic-users"></i><span>用户</span></a>
@@ -115,10 +116,15 @@
   var photo = null;
   var siblings = [];
   var replyTo = null;
+  var can = {};
 
   async function loadPhoto() {
     photo = await App.get("/api/photos/" + photoId);
     albumId = photo.albumId;
+    try {
+      var a = await App.get("/api/albums/" + albumId);
+      can = a.can || {};
+    } catch (e) { can = {}; }
 
     document.getElementById("bigImg").src = photo.url;
     document.getElementById("title").textContent = photo.originalName;
@@ -153,8 +159,28 @@
     document.getElementById("kvCmt").textContent = photo.commentCount + " 条";
     document.getElementById("cmtCount").textContent = photo.commentCount;
 
-    if (!photo.mine) {
-      document.getElementById("trashBtn").style.display = "none";
+    var canDel = can.deleteMain || (photo.zone === 1 && photo.mine && can.deleteOwnMemberPhoto);
+    var trash = document.getElementById("trashBtn");
+    if (!canDel) {
+      trash.style.display = "none";
+    } else {
+      trash.style.display = "";
+      trash.textContent = photo.zone === 1 ? "删掉这张" : "移入回收站";
+    }
+
+    /* 访客只读：评论框直接锁掉，别让人写完才被拒 */
+    var input = document.getElementById("cmtInput");
+    var send = document.getElementById("cmtSend");
+    if (!can.comment) {
+      input.disabled = true;
+      input.placeholder = "访客只能看，加入成员后才能评论";
+      send.disabled = true;
+      send.style.opacity = .5;
+      document.getElementById("cmtHint").textContent = "你在这本相册里是访客，只能看照片和评论";
+    } else {
+      input.disabled = false;
+      send.disabled = false;
+      send.style.opacity = "";
     }
 
     await loadSiblings();
@@ -186,8 +212,8 @@
       + '<div class="c"><div class="n">' + App.esc(c.nickname) + '<em>' + App.esc(App.day(c.createdAt)) + '</em></div>'
       + '<p style="white-space:pre-wrap">' + App.esc(c.content) + '</p>'
       + '<div style="display:flex;gap:10px;margin-top:3px">'
-      + (isReply ? "" : '<a href="#" data-reply="' + c.id + '" style="font-size:11.5px;color:var(--muted)">回复</a>')
-      + (mine || me.admin ? '<a href="#" data-delc="' + c.id + '" style="font-size:11.5px;color:var(--muted)">删除</a>' : "")
+      + (isReply ? "" : (can.comment ? '<a href="#" data-reply="' + c.id + '" style="font-size:11.5px;color:var(--muted)">回复</a>' : ""))
+      + ((mine || me.admin || can.deleteMain) ? '<a href="#" data-delc="' + c.id + '" style="font-size:11.5px;color:var(--muted)">删除</a>' : "")
       + '</div></div></div>';
   }
 
@@ -252,10 +278,12 @@
 
   document.getElementById("trashBtn").onclick = async function (e) {
     e.preventDefault();
-    if (!confirm("移进回收站？30 天内还能恢复。")) return;
+    if (!confirm(photo.zone === 1
+      ? "删掉这张？成员区的照片直接消失，不进回收站。"
+      : "移进回收站？30 天内还能恢复。")) return;
     try {
       await App.del("/api/photos/" + photoId);
-      App.toast("已经放进回收站", true);
+      App.toast(photo.zone === 1 ? "删掉了" : "已经放进回收站", true);
       location.href = "album-detail.html?id=" + albumId;
     } catch (err) { App.toast(err.message); }
   };

@@ -3,12 +3,15 @@ package com.shiguang.album.service;
 import com.shiguang.album.common.BizException;
 import com.shiguang.album.common.PageResult;
 import com.shiguang.album.domain.Album;
+import com.shiguang.album.domain.AlbumCategory;
 import com.shiguang.album.domain.Photo;
+import com.shiguang.album.web.dto.AlbumPhotosView;
 import com.shiguang.album.domain.User;
 import com.shiguang.album.repository.AlbumRepository;
 import com.shiguang.album.repository.CommentRepository;
 import com.shiguang.album.repository.PhotoRepository;
 import com.shiguang.album.repository.UserRepository;
+import com.shiguang.album.repository.jdbc.AlbumShareRepository;
 import com.shiguang.album.storage.StoragePort;
 import com.shiguang.album.storage.Thumbnailer;
 import com.shiguang.album.web.dto.PhotoView;
@@ -50,6 +53,8 @@ public class PhotoService {
     private final UserRepository users;
     private final StoragePort storage;
     private final TransactionTemplate tx;
+    private final AlbumAccessService access;
+    private final AlbumShareRepository share;
 
     private final long maxBytes;
     private final Set<String> allowed;
@@ -58,6 +63,7 @@ public class PhotoService {
 
     public PhotoService(PhotoRepository photos, AlbumRepository albums, CommentRepository comments,
                         UserRepository users, StoragePort storage, TransactionTemplate tx,
+                        AlbumAccessService access, AlbumShareRepository share,
                         @Value("${album.upload.max-bytes}") long maxBytes,
                         @Value("${album.upload.allowed}") String allowed,
                         @Value("${album.upload.thumb-width}") int thumbWidth,
@@ -68,24 +74,46 @@ public class PhotoService {
         this.users = users;
         this.storage = storage;
         this.tx = tx;
+        this.access = access;
+        this.share = share;
         this.maxBytes = maxBytes;
         this.allowed = new HashSet<>(Arrays.asList(allowed.toLowerCase(Locale.ROOT).split(",")));
         this.thumbWidth = thumbWidth;
         this.recycleDays = recycleDays;
     }
 
+    /** 上传时带的相册内类别：空表示不归类，给了就必须是这本相册自己的类别。 */
+    private Long parseCategory(String raw, long albumId) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        long id;
+        try {
+            id = Long.parseLong(raw.trim());
+        } catch (NumberFormatException e) {
+            throw new BizException(400, "类别参数不对");
+        }
+        return share.findCategory(id)
+                .filter(c -> c.albumId() == albumId)
+                .map(AlbumCategory::id)
+                .orElseThrow(() -> new BizException(404, "这本相册里没有这个类别"));
+    }
+
     /**
      * 多文件上传：逐个校验，坏的那个记原因跳过，好的照常入库。
      * 单个文件的「写记录 + 相册计数」放在一个事务里，失败就把刚落的文件删掉。
      */
-    public UploadResult upload(long uid, long albumId, MultipartFile[] files) {
-        Album album = albums.findById(albumId).orElseThrow(() -> new BizException(404, "相册不存在"));
-        if (album.status() != 0) {
-            throw new BizException(404, "相册不存在");
+    public UploadResult upload(long uid, long albumId, MultipartFile[] files, String categoryParam) {
+        AlbumAccessService.Access ac = access.requireView(uid, albumId);
+        Album album = ac.album();
+        boolean mainZone = ac.can().uploadMain();
+        if (!mainZone && !ac.can().uploadMember()) {
+            throw new BizException(403, "访客只能看，不能上传");
         }
-        if (album.ownerId() != uid) {
-            throw new BizException(403, "这不是你的相册");
-        }
+        Long albumCategoryId = parseCategory(categoryParam, albumId);
+        /* 一作和管理员传的进主区；成员传的进成员区等审核 */
+        int zone = mainZone ? 0 : 1;
+        int review = mainZone ? 0 : 1;
         if (files == null || files.length == 0) {
             throw new BizException("没选文件");
         }
@@ -96,7 +124,7 @@ public class PhotoService {
         for (MultipartFile file : files) {
             String name = safeOriginalName(file.getOriginalFilename());
             try {
-                saveOne(uid, albumId, file, name);
+                saveOne(uid, albumId, file, name, albumCategoryId, zone, review);
                 okNames.add(name);
             } catch (BizException e) {
                 failures.add(new UploadResult.Fail(name, e.getMessage()));
@@ -109,10 +137,11 @@ public class PhotoService {
         if (okNames.isEmpty() && !failures.isEmpty()) {
             throw new BizException(failures.get(0).reason());
         }
-        return new UploadResult(okNames.size(), failures.size(), okNames, failures);
+        return new UploadResult(okNames.size(), failures.size(), okNames, failures, zone, review);
     }
 
-    private void saveOne(long uid, long albumId, MultipartFile file, String originalName) throws IOException {
+    private void saveOne(long uid, long albumId, MultipartFile file, String originalName,
+                         Long albumCategoryId, int zone, int review) throws IOException {
         if (file.isEmpty()) {
             throw new BizException("空文件");
         }
@@ -141,9 +170,11 @@ public class PhotoService {
             tx.executeWithoutResult(status -> {
                 Photo p = new Photo(null, albumId, uid, fileKey, thumbKey,
                         originalName, data.length, meta.width(), meta.height(),
-                        null, 0, null, LocalDateTime.now());
+                        null, 0, null, LocalDateTime.now(), albumCategoryId, zone, review);
                 photos.insert(p);
-                albums.addPhotoCount(albumId, 1);
+                if (zone == 0) {
+                    albums.addPhotoCount(albumId, 1);
+                }
             });
         } catch (RuntimeException e) {
             storage.delete(fileKey);
@@ -166,28 +197,65 @@ public class PhotoService {
         }
         Album album = albums.findById(photo.albumId()).orElse(null);
         User owner = users.findById(photo.ownerId()).orElse(null);
-        boolean publicReadable = photo.status() == 0
-                && album != null && album.status() == 0 && album.isPublic()
-                && owner != null && owner.isEnabled();
-        if (!publicReadable) {
+        boolean readable = false;
+        if (photo.status() == 0 && album != null && album.status() == 0
+                && owner != null && owner.isEnabled()) {
+            String role = access.roleOf(album, uid);
+            readable = access.perms(role, album).view();
+        }
+        if (!readable) {
             throw new BizException(404, "文件不存在");
         }
         return storage.get(key);
     }
 
-    public PageResult<PhotoView> page(long uid, long albumId, int page, int size) {
-        Album album = albums.findById(albumId).orElseThrow(() -> new BizException(404, "相册不存在"));
-        if (album.status() != 0) {
-            throw new BizException(404, "相册不存在");
-        }
-        if (album.ownerId() != uid && !album.isPublic()) {
-            throw new BizException(403, "这本相册未公开");
-        }
+    /**
+     * 相册照片：主区分页 + 成员区一次给全。
+     * catFilter 传 "" 或不传表示全部，"none" 表示未归类，其余按相册内类别 id 过滤。
+     */
+    public AlbumPhotosView page(long uid, long albumId, int page, int size, String catFilter) {
+        AlbumAccessService.Access ac = access.requireView(uid, albumId);
+        Album album = ac.album();
         int p = Math.max(1, page);
         int s = Math.min(Math.max(1, size), 60);
+
+        boolean all = catFilter == null || catFilter.isBlank();
+        boolean unset = !all && "none".equals(catFilter);
+        Long catId = null;
+        if (!all && !unset) {
+            try {
+                catId = Long.parseLong(catFilter.trim());
+            } catch (NumberFormatException e) {
+                throw new BizException(400, "类别参数不对");
+            }
+        }
+
         List<Photo> list = photos.pageByAlbum(albumId, 0, (p - 1) * s, s);
+        /* 相册内类别筛选：翻页前先在内存里过一遍（一本相册的照片量不大） */
+        if (!all) {
+            final boolean wantUnset = unset;
+            final Long wantId = catId;
+            list = list.stream()
+                    .filter(x -> wantUnset ? x.albumCategoryId() == null
+                            : (x.albumCategoryId() != null && x.albumCategoryId().equals(wantId)))
+                    .toList();
+        }
         int total = photos.countByAlbum(albumId, 0);
-        return PageResult.of(list.stream().map(x -> toView(uid, x, album, null, null, null, null)).toList(), total, p, s);
+        List<Photo> memberZone = photos.listMemberZone(albumId);
+        if (!all) {
+            final boolean wantUnset = unset;
+            final Long wantId = catId;
+            memberZone = memberZone.stream()
+                    .filter(x -> wantUnset ? x.albumCategoryId() == null
+                            : (x.albumCategoryId() != null && x.albumCategoryId().equals(wantId)))
+                    .toList();
+        }
+        return new AlbumPhotosView(
+                list.stream().map(x -> toView(uid, x, album, null, null, null, null)).toList(),
+                total, p, s,
+                memberZone.stream().map(x -> toView(uid, x, album, null, null, null, null)).toList(),
+                (int) memberZone.stream().filter(x -> x.review() == 1).count(),
+                ac.role(), ac.can());
     }
 
     public PhotoView detail(long uid, long photoId) {
@@ -195,13 +263,8 @@ public class PhotoService {
         if (photo.status() != 0) {
             throw new BizException(404, "照片不在正常状态，可能已经进了回收站");
         }
-        Album album = albums.findById(photo.albumId()).orElse(null);
-        if (album == null || album.status() != 0) {
-            throw new BizException(404, "所属相册不存在");
-        }
-        if (album.ownerId() != uid && !album.isPublic()) {
-            throw new BizException(403, "这张照片所在的相册未公开");
-        }
+        AlbumAccessService.Access ac = access.requireView(uid, photo.albumId());
+        Album album = ac.album();
         List<Long> ids = photos.listIdsByAlbum(album.id());
         int idx = ids.indexOf(photoId);
         Long prevId = idx > 0 ? ids.get(idx - 1) : null;
@@ -212,9 +275,24 @@ public class PhotoService {
 
     @Transactional
     public void moveToRecycle(long uid, long photoId) {
-        Photo photo = requireOwner(uid, photoId);
+        Photo photo = photos.findById(photoId).orElseThrow(() -> new BizException(404, "照片不存在"));
         if (photo.status() != 0) {
             throw new BizException("这张照片已经在回收站了");
+        }
+        AlbumAccessService.Access ac = access.requireView(uid, photo.albumId());
+
+        /* 成员区：直接真删、不进回收站；成员只能删自己传的 */
+        if (photo.inMemberZone()) {
+            boolean own = photo.ownerId() != null && photo.ownerId() == uid;
+            if (!ac.can().deleteMain() && !(own && ac.can().deleteOwnMemberPhoto())) {
+                throw new BizException(403, "成员区的照片只能删自己传的");
+            }
+            deleteForever(photo);
+            return;
+        }
+
+        if (!ac.can().deleteMain()) {
+            throw new BizException(403, "成员不能删相册里的照片，只能删自己传在成员区的");
         }
         photos.updateStatus(photoId, 1, LocalDateTime.now());
         albums.addPhotoCount(photo.albumId(), -1);
@@ -223,6 +301,26 @@ public class PhotoService {
             if (a.coverPhotoId() != null && a.coverPhotoId() == photoId) {
                 Long next = photos.findFirstInAlbum(a.id()).map(Photo::id).orElse(null);
                 albums.updateCover(a.id(), next, LocalDateTime.now());
+            }
+        });
+    }
+
+    /** 审核通过：从成员区挪进相册主区，类别不变。 */
+    @Transactional
+    public void approve(long uid, long photoId) {
+        Photo photo = photos.findById(photoId).orElseThrow(() -> new BizException(404, "照片不存在"));
+        AlbumAccessService.Access ac = access.requireView(uid, photo.albumId());
+        if (!ac.can().review()) {
+            throw new BizException(403, "只有一作和管理员能审核");
+        }
+        if (!photo.inMemberZone()) {
+            throw new BizException(400, "这张照片不在成员区");
+        }
+        photos.approve(photoId);
+        albums.addPhotoCount(photo.albumId(), 1);
+        albums.findById(photo.albumId()).ifPresent(a -> {
+            if (a.coverPhotoId() == null) {
+                albums.updateCover(a.id(), photoId, LocalDateTime.now());
             }
         });
     }
@@ -349,7 +447,8 @@ public class PhotoService {
                 p.deletedAt() == null ? null : p.deletedAt().format(FMT),
                 ownerNick, p.ownerId() == uid, p.status(),
                 comments.countByPhoto(p.id()),
-                prevId, nextId, albumIndex, albumTotal);
+                prevId, nextId, albumIndex, albumTotal,
+                p.albumCategoryId(), p.zone(), p.review(), ownerNick);
     }
 
     private String extOf(String name) {

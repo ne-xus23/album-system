@@ -35,13 +35,15 @@ CREATE TABLE IF NOT EXISTS t_album (
   category_id    BIGINT      DEFAULT NULL,
   cover_photo_id BIGINT      DEFAULT NULL COMMENT '冗余引用，故意不加外键',
   photo_count    INT         NOT NULL DEFAULT 0 COMMENT '冗余计数',
-  visibility     TINYINT     NOT NULL DEFAULT 0 COMMENT '0 仅自己可见 1 公开可见',
+  visibility     TINYINT     NOT NULL DEFAULT 0 COMMENT '0 私密 1 公开',
+  invite_code    VARCHAR(6)  DEFAULT NULL COMMENT '6 位邀请码，公开相册才有，全局唯一',
   status         TINYINT     NOT NULL DEFAULT 0 COMMENT '0 正常 1 已删',
   created_at     DATETIME    NOT NULL,
   updated_at     DATETIME    NOT NULL,
   PRIMARY KEY (id),
   KEY idx_album_owner (owner_id, status),
   KEY idx_album_public (visibility, status, updated_at),
+  UNIQUE KEY uk_album_invite (invite_code),
   CONSTRAINT fk_album_owner FOREIGN KEY (owner_id) REFERENCES t_user (id),
   CONSTRAINT fk_album_category FOREIGN KEY (category_id) REFERENCES t_category (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='相册';
@@ -65,6 +67,7 @@ CREATE TABLE IF NOT EXISTS t_photo (
   KEY idx_photo_album (album_id, created_at),
   KEY idx_photo_status (status, deleted_at),
   KEY idx_photo_thumb (thumb_key),
+  KEY idx_photo_zone (album_id, zone, status),
   CONSTRAINT fk_photo_album FOREIGN KEY (album_id) REFERENCES t_album (id),
   CONSTRAINT fk_photo_owner FOREIGN KEY (owner_id) REFERENCES t_user (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='照片';
@@ -92,3 +95,29 @@ CREATE TABLE IF NOT EXISTS t_login_log (
   PRIMARY KEY (id),
   KEY idx_login_user (user_id, created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='登录日志';
+
+
+CREATE TABLE IF NOT EXISTS t_album_member (
+  id         BIGINT      NOT NULL AUTO_INCREMENT,
+  album_id   BIGINT      NOT NULL,
+  user_id    BIGINT      NOT NULL,
+  nickname   VARCHAR(40) DEFAULT NULL,
+  role       TINYINT     NOT NULL DEFAULT 3 COMMENT '2 管理员 3 成员 4 访客',
+  created_at DATETIME    NOT NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_album_member (album_id, user_id),
+  KEY idx_album_member_user (user_id),
+  CONSTRAINT fk_album_member_album FOREIGN KEY (album_id) REFERENCES t_album (id),
+  CONSTRAINT fk_album_member_user FOREIGN KEY (user_id) REFERENCES t_user (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='相册成员（一作不在这里，就是 t_album.owner_id）';
+
+CREATE TABLE IF NOT EXISTS t_album_category (
+  id         BIGINT      NOT NULL AUTO_INCREMENT,
+  album_id   BIGINT      NOT NULL,
+  name       VARCHAR(20) NOT NULL,
+  sort_no    INT         NOT NULL DEFAULT 0,
+  created_at DATETIME    NOT NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_album_category (album_id, name),
+  CONSTRAINT fk_album_category_album FOREIGN KEY (album_id) REFERENCES t_album (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='相册内类别';

@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -39,6 +40,13 @@ public class PhotoController {
     @PostMapping("/photos/{id}/restore")
     public ApiResponse<Void> restore(@PathVariable long id, HttpSession session) {
         photos.restore(SessionUid.of(session), id);
+        return ApiResponse.ok();
+    }
+
+    /** 审核通过：把成员区的这张挪进相册主区，类别不变。 */
+    @PutMapping("/photos/{id}/approve")
+    public ApiResponse<Void> approve(@PathVariable long id, HttpSession session) {
+        photos.approve(SessionUid.of(session), id);
         return ApiResponse.ok();
     }
 

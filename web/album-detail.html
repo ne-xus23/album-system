@@ -12,6 +12,7 @@
     <a class="it on" href="albums.html"><i class="ic ic-grid"></i><span>相册</span></a>
     <a class="it" href="upload.html"><i class="ic ic-upload"></i><span>上传</span></a>
     <a class="it" href="recycle.html"><i class="ic ic-trash"></i><span>回收站</span></a>
+    <a class="it" href="manage.html"><i class="ic ic-shield"></i><span>管理</span></a>
     <div class="sep"></div>
     <a class="it" href="admin-categories.html"><i class="ic ic-tag"></i><span>类别</span></a>
     <a class="it" href="admin-users.html"><i class="ic ic-users"></i><span>用户</span></a>
@@ -30,29 +31,97 @@
     <input type="text" id="q" placeholder="在这本相册里找">
     <kbd>Ctrl K</kbd>
   </div>
-  <div class="tb-acts"><a class="btn btn-primary btn-sm" id="upBtn" href="upload.html"><i class="ic ic-plus"></i>上传</a><a class="avatar" href="settings.html">我</a></div>
+  <div class="tb-acts">
+    <a class="btn btn-primary btn-sm" id="upBtn" href="#" style="display:none"><i class="ic ic-plus"></i><span id="upLabel">上传</span></a>
+    <a class="avatar" href="settings.html">我</a>
+  </div>
 </header>
 <main class="page">
 <div class="pagehead">
   <h1 id="albumName">相册</h1>
+  <span class="rolechip" id="roleChip" style="display:none">—</span>
+  <span class="vischip" id="visChip" style="display:none">—</span>
   <span class="sub" id="albumSub">正在读…</span>
   <div class="end" style="display:flex;gap:8px">
-    <button class="btn btn-sm" id="renameBtn">改名</button>
-    <button class="btn btn-sm" id="delBtn" style="color:#C0392B">删除相册</button>
+    <button class="btn btn-sm" id="memBtn"><i class="ic ic-users ic-s"></i>成员</button>
+    <button class="btn btn-sm" id="invBtn" style="display:none">邀请码</button>
+    <button class="btn btn-sm" id="renameBtn" style="display:none">改名</button>
+    <button class="btn btn-sm" id="delBtn" style="display:none;color:#C0392B">删除相册</button>
   </div>
 </div>
 
-<div class="wall" id="wall"></div>
+<div class="rolebar" id="roleBar"></div>
 
+<div class="acatbar" id="acatBar"></div>
+
+<div class="wall" id="wall"></div>
 <div class="pager" id="pager"></div>
+
+<section class="mzone" id="mzone" style="display:none">
+  <div class="mzhead">
+    <b>成员区</b>
+    <span class="mzsub" id="mzSub">成员上传的照片先放这里，一作或管理员同意后才进相册</span>
+    <span class="grow"></span>
+    <span class="mzcnt" id="mzCount"></span>
+  </div>
+  <div class="mzgrid" id="mzGrid"></div>
+</section>
 </main>
 <footer class="footer">
   <span>拾光相册 · 电子相册系统</span>
   <span class="sp">·</span>
-  <span>删掉先进回收站，随时能恢复</span>
+  <span>主区删照片进回收站；成员区删照片直接消失，不进回收站</span>
   <span class="end">v2.0</span>
 </footer>
 </div>
+
+<!-- 成员面板 -->
+<div id="memModal" class="modal" style="display:none">
+  <div class="card modalcard" style="width:460px">
+    <div class="modalhd">
+      <b>这本相册的人</b>
+      <span>一作只有一个；管理员可以有很多个</span>
+    </div>
+    <div class="memlist" id="memList"></div>
+    <div class="modalfoot">
+      <span class="hint" id="memHint">一作可以设管理员、转移身份；管理员能移除访客和成员</span>
+      <button class="btn btn-sm" id="memClose">关掉</button>
+    </div>
+  </div>
+</div>
+
+<!-- 邀请码面板 -->
+<div id="invModal" class="modal" style="display:none">
+  <div class="card modalcard" style="width:400px">
+    <div class="modalhd">
+      <b>邀请别人进来</b>
+      <span>6 位，字母数字混合，每本相册一个</span>
+    </div>
+    <div id="invBody"></div>
+    <div class="modalfoot">
+      <span class="hint">对方在「相册 → 添加邀请码」里输入，可选访客或成员</span>
+      <button class="btn btn-sm" id="invClose">关掉</button>
+    </div>
+  </div>
+</div>
+
+<!-- 类别 -->
+<div id="acatModal" class="modal" style="display:none">
+  <div class="card modalcard" style="width:340px">
+    <div class="modalhd">
+      <b id="acatTitle">给这本相册建个类别</b>
+      <span>只在这本相册里生效，和主界面的类别不是一套</span>
+    </div>
+    <div class="field"><label>类别名</label><input class="input" id="acatName" maxlength="10" placeholder="比如：开幕式、合影、花絮"></div>
+    <div class="modalfoot">
+      <span class="hint">1 到 10 个字，不能重名</span>
+      <span class="grow"></span>
+      <button class="btn btn-sm" id="acatCancel">取消</button>
+      <button class="btn btn-primary btn-sm" id="acatOk">建好了</button>
+    </div>
+  </div>
+</div>
+
 <script src="cloud-config.js"></script>
 <script src="api.js"></script>
 <script>
@@ -65,79 +134,474 @@
   if (!albumId) { location.href = "albums.html"; return; }
 
   var album = null;
+  var can = {};
+  var role = "";
+  var acats = [];
+  var acat = "";          /* "" 全部, "none" 未归类, "<id>" 某类别 */
   var page = 1;
   var size = 20;
-  var all = [];
+  var lastData = null;
 
-  async function load() {
+  var $ = function (id) { return document.getElementById(id); };
+
+  function qsCat() {
+    if (!acat) return "";
+    return "&albumCategoryId=" + encodeURIComponent(acat);
+  }
+
+  async function loadAlbum() {
     album = await App.get("/api/albums/" + albumId);
+    role = album.role || "guest";
+    can = album.can || {};
     document.getElementById("albumName").textContent = album.name;
     document.getElementById("crumbName").textContent = album.name;
     document.title = album.name + " · 拾光相册";
     document.getElementById("albumSub").textContent =
-      (album.categoryName || "未分类") + " · " + album.photoCount + " 张照片 · " + (album.updatedAt || "");
-    document.getElementById("upBtn").href = "upload.html?album=" + albumId;
-    await loadPhotos();
+      "一作 " + (album.ownerName || "—") + " · " + album.photoCount + " 张照片 · "
+      + album.memberCount + " 位成员" + (album.pendingCount ? " · " + album.pendingCount + " 张待审" : "");
+
+    var rc = $("roleChip");
+    rc.style.display = "";
+    rc.textContent = album.roleName;
+    rc.className = "rolechip" + (role === "owner" ? " own" : (role === "admin" ? " adm" : ""));
+
+    var vc = $("visChip");
+    vc.style.display = "";
+    vc.textContent = album.visibility === 1 ? "公开" : "私密";
+    vc.className = "vischip" + (album.visibility === 1 ? " pub" : "");
+
+    /* 按钮按能力开 */
+    $("renameBtn").style.display = can.editAlbum ? "" : "none";
+    $("delBtn").style.display = can.removeAlbum ? "" : "none";
+    $("invBtn").style.display = (can.invite || can.setVisibility) ? "" : "none";
+    $("upBtn").style.display = (can.uploadMain || can.uploadMember) ? "" : "none";
+    $("upLabel").textContent = can.uploadMain ? "上传" : "传成员区";
+    $("upBtn").href = "upload.html?album=" + albumId + (acat && acat !== "none" ? "&cat=" + acat : "");
+
+    renderRoleBar();
+  }
+
+  function renderRoleBar() {
+    var bar = $("roleBar");
+    var parts = [];
+    if (role === "owner") {
+      parts.push("你是这本相册的<b>一作</b>，能改类别、审核成员区、设管理员、转移身份。");
+    } else if (role === "admin") {
+      parts.push("你是这本相册的<b>管理员</b>，能管类别、上传、审核成员区、移除访客和成员。");
+    } else if (role === "member") {
+      parts.push("你是<b>成员</b>，能上传、评论、改相册内容；上传的照片先进成员区等审核，只能删自己传的。");
+    } else if (role === "guest") {
+      parts.push("你是<b>访客</b>，只能看照片和评论，不能上传、不能评论、不能删除。");
+    }
+    if (album.visibility === 1) {
+      if (can.invite) {
+        if (album.inviteCode) {
+          parts.push('邀请码 <b class="code">' + App.esc(album.inviteCode) + "</b>"
+            + '<a href="#" id="copyCode">复制</a>');
+        } else {
+          parts.push('<a href="#" id="genCode">生成邀请码</a>');
+        }
+      }
+    } else if (can.setVisibility) {
+      parts.push('现在是私密相册，只有你能看。<a href="#" id="toPublic">转为公开并生成邀请码</a>');
+    }
+    bar.innerHTML = parts.join(" ");
+    bar.style.display = parts.length ? "" : "none";
+
+    var cc = $("copyCode");
+    if (cc) cc.onclick = function (e) { e.preventDefault(); copy(album.inviteCode); };
+    var gc = $("genCode");
+    if (gc) gc.onclick = function (e) { e.preventDefault(); genCode(); };
+    var tp = $("toPublic");
+    if (tp) tp.onclick = function (e) { e.preventDefault(); setVisibility(1); };
+  }
+
+  function copy(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { App.toast("邀请码复制好了", true); },
+        function () { App.toast("复制不了，手动记一下：" + text); });
+    } else {
+      App.toast("邀请码：" + text);
+    }
+  }
+
+  async function loadCats() {
+    acats = await App.get("/api/albums/" + albumId + "/categories");
+    renderCats();
+  }
+
+  function catCount(id) {
+    var c = acats.filter(function (x) { return String(x.id) === String(id); })[0];
+    return c ? c.photoCount : 0;
+  }
+
+  function renderCats() {
+    var bar = $("acatBar");
+    var total = album ? album.photoCount : 0;
+    var uncat = total - acats.reduce(function (s, c) { return s + c.photoCount; }, 0);
+    var html = '<a class="acat' + (acat === "" ? " on" : "") + '" href="#" data-acat="">全部<span>' + total + "</span></a>";
+    acats.forEach(function (c) {
+      html += '<a class="acat' + (acat === String(c.id) ? " on" : "") + '" href="#" data-acat="' + c.id + '">'
+        + App.esc(c.name) + "<span>" + c.photoCount + "</span>"
+        + (can.manageCats ? '<i class="acat-del" data-del-acat="' + c.id + '" title="删掉这个类别">×</i>' : "")
+        + "</a>";
+    });
+    html += '<a class="acat' + (acat === "none" ? " on" : "") + '" href="#" data-acat="none">未归类<span>' + Math.max(0, uncat) + "</span></a>";
+    if (can.manageCats) {
+      html += '<a class="acat acat-add" href="#" id="acatAdd"><i class="ic ic-plus ic-s"></i>类别</a>';
+    }
+    bar.innerHTML = html;
+
+    bar.querySelectorAll("[data-acat]").forEach(function (a) {
+      a.onclick = function (e) {
+        e.preventDefault();
+        acat = a.dataset.acat;
+        page = 1;
+        renderCats();
+        loadPhotos();
+        if (can.uploadMain || can.uploadMember) {
+          $("upBtn").href = "upload.html?album=" + albumId + (acat && acat !== "none" ? "&cat=" + acat : "");
+        }
+      };
+    });
+    bar.querySelectorAll("[data-del-acat]").forEach(function (x) {
+      x.onclick = async function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        var id = x.dataset.delAcat;
+        var c = acats.filter(function (k) { return String(k.id) === id; })[0];
+        var msg = "删掉类别「" + (c ? c.name : "") + "」？";
+        if (c && c.photoCount) msg += "\n里面 " + c.photoCount + " 张照片会变成未归类，照片本身不动。";
+        if (!confirm(msg)) return;
+        try {
+          await App.del("/api/albums/" + albumId + "/categories/" + id);
+          if (acat === id) acat = "";
+          await refreshAll();
+          App.toast("类别删了", true);
+        } catch (err) { App.toast(err.message); }
+      };
+    });
+    var add = $("acatAdd");
+    if (add) add.onclick = function (e) { e.preventDefault(); openAcat(); };
   }
 
   async function loadPhotos() {
-    var r = await App.get("/api/albums/" + albumId + "/photos?page=" + page + "&size=" + size);
-    all = r.items;
-    render(r);
+    var r = await App.get("/api/albums/" + albumId + "/photos?page=" + page + "&size=" + size + qsCat());
+    lastData = r;
+    if (r.role) { role = r.role; can = r.can || can; }
+    renderPhotos(r);
+    renderMemberZone(r);
   }
 
-  function render(r) {
-    var wall = document.getElementById("wall");
+  function editOps(p) {
+    var ops = '<a href="photo.html?id=' + p.id + '&album=' + albumId + '">查看</a>';
+    if (p.zone !== 1 && can.editAlbum && p.status === 0) {
+      ops += '<button data-cover="' + p.id + '">设封面</button>';
+    }
+    var canDel = can.deleteMain || (p.zone === 1 && p.mine && can.deleteOwnMemberPhoto);
+    if (canDel) {
+      ops += '<button data-del="' + p.id + '" data-zone="' + (p.zone || 0) + '">'
+        + (p.zone === 1 ? "删掉" : "移入回收站") + "</button>";
+    }
+    return ops;
+  }
+
+  function renderPhotos(r) {
+    var wall = $("wall");
+    var addTile = (can.uploadMain || can.uploadMember)
+      ? '<a class="ph ph-add" href="' + $("upBtn").getAttribute("href") + '">'
+        + '<span class="plus"><i class="ic ic-plus"></i></span><span>'
+        + (can.uploadMain ? "传照片进来" : "传到成员区") + "</span></a>"
+      : "";
+
     if (!r.items.length) {
-      wall.innerHTML = '<div style="grid-column:1/-1;padding:64px 0;text-align:center;color:var(--muted);font-size:13px">'
-        + '这本相册还是空的，<a href="upload.html?album=' + albumId + '">传几张进来</a></div>';
+      wall.innerHTML = '<div style="grid-column:1/-1;padding:56px 0 8px;text-align:center;color:var(--muted);font-size:13px">'
+        + (acat ? "这个类别下还没有照片" : "这本相册还没有照片")
+        + ((can.uploadMain || can.uploadMember) ? '，<a href="' + $("upBtn").getAttribute("href") + '">传几张进来</a>' : "")
+        + "</div>";
     } else {
       wall.innerHTML = r.items.map(function (p) {
         return '<div class="ph">'
-          + '<a href="photo.html?id=' + p.id + '&album=' + albumId + '"><img src="' + (p.thumbUrl || p.url) + '" alt="' + App.esc(p.originalName) + '" loading="lazy"></a>'
-          + '<div class="ops">'
-          + '<a href="photo.html?id=' + p.id + '&album=' + albumId + '">查看</a>'
-          + '<button data-cover="' + p.id + '">设封面</button>'
-          + '<button data-del="' + p.id + '">移入回收站</button>'
-          + '</div></div>';
-      }).join("")
-        + '<a class="ph ph-add" href="upload.html?album=' + albumId + '">'
-        + '<span class="plus"><i class="ic ic-plus"></i></span><span>传照片进来</span></a>';
+          + '<a href="photo.html?id=' + p.id + '&album=' + albumId + '"><img src="' + (p.thumbUrl || p.url)
+          + '" alt="' + App.esc(p.originalName) + '" loading="lazy"></a>'
+          + '<div class="ops">' + editOps(p) + "</div></div>";
+      }).join("") + addTile;
     }
+    bindPhotoOps(wall);
 
-    wall.querySelectorAll("[data-del]").forEach(function (b) {
+    var pager = $("pager");
+    var totalPage = Math.max(1, Math.ceil(r.total / r.size));
+    if (totalPage <= 1) {
+      pager.innerHTML = r.total ? '<span class="of">共 ' + r.total + " 张</span>" : "";
+    } else {
+      pager.innerHTML = '<span class="pg" id="prev">上一页</span><span class="pg on">' + r.page + "</span>"
+        + '<span class="pg" id="next">下一页</span><span class="of">第 ' + r.page + " / " + totalPage + " 页 · 共 " + r.total + " 张</span>";
+      $("prev").onclick = function () { if (page > 1) { page--; loadPhotos(); } };
+      $("next").onclick = function () { if (page < totalPage) { page++; loadPhotos(); } };
+    }
+  }
+
+  function renderMemberZone(r) {
+    var box = $("mzone");
+    var items = r.memberItems || [];
+    var canSee = role !== "guest";
+    if (!items.length) {
+      if (role === "owner" || role === "admin") {
+        box.style.display = "";
+        $("mzSub").textContent = "成员上传的照片会先出现在这里，同意后进入相册";
+        $("mzCount").textContent = "没有待处理的照片";
+        $("mzGrid").innerHTML = '<div class="mzempty">成员区还是空的。成员在相册里点「传成员区」，照片会先到这里等你审核。</div>';
+      } else {
+        box.style.display = "none";
+      }
+      return;
+    }
+    box.style.display = canSee ? "" : "none";
+    var pending = items.filter(function (p) { return p.review === 1; }).length;
+    $("mzCount").innerHTML = items.length + " 张" + (pending ? ' · <b class="warn">' + pending + " 张待审</b>" : "");
+    $("mzSub").textContent = can.review
+      ? "同意后照片进入相册主区；不同意就直接删掉，不进回收站"
+      : (role === "member" ? "你传的照片在这里等审核；只能删自己传的" : "");
+
+    $("mzGrid").innerHTML = items.map(function (p) {
+      var acts = "";
+      if (can.review) {
+        acts += '<button class="btn-mini ok" data-approve="' + p.id + '">同意进相册</button>';
+        acts += '<button class="btn-mini bad" data-del="' + p.id + '" data-zone="1">删掉</button>';
+      } else if (p.mine && can.deleteOwnMemberPhoto) {
+        acts += '<button class="btn-mini bad" data-del="' + p.id + '" data-zone="1">删掉我的</button>';
+      }
+      return '<div class="mzitem">'
+        + '<a href="photo.html?id=' + p.id + '&album=' + albumId + '" class="mzimg">'
+        + '<img src="' + (p.thumbUrl || p.url) + '" alt="' + App.esc(p.originalName) + '" loading="lazy">'
+        + (p.review === 1 ? '<span class="mzbadge">待审核</span>' : '<span class="mzbadge pass">已通过</span>')
+        + "</a>"
+        + '<div class="mzmeta"><span class="mzwho">' + App.esc(p.uploaderName || "成员") + "</span>"
+        + '<span class="mztime">' + App.esc(p.createdAt) + "</span></div>"
+        + (acts ? '<div class="mzops">' + acts + "</div>" : "")
+        + "</div>";
+    }).join("");
+    bindPhotoOps($("mzGrid"));
+
+    $("mzGrid").querySelectorAll("[data-approve]").forEach(function (b) {
       b.onclick = async function () {
-        if (!confirm("把这张移进回收站？30 天内还能捞回来。")) return;
         try {
-          await App.del("/api/photos/" + b.dataset.del);
-          App.toast("已经放进回收站", true);
-          await load();
+          await App.put("/api/photos/" + b.dataset.approve + "/approve", {});
+          App.toast("通过了，照片进相册了", true);
+          await refreshAll();
         } catch (e) { App.toast(e.message); }
       };
     });
-    wall.querySelectorAll("[data-cover]").forEach(function (b) {
+  }
+
+  function bindPhotoOps(root) {
+    root.querySelectorAll("[data-cover]").forEach(function (b) {
       b.onclick = async function () {
         try {
           await App.put("/api/albums/" + albumId + "/cover", { photoId: Number(b.dataset.cover) });
           App.toast("封面换好了", true);
-          await load();
+          await refreshAll();
         } catch (e) { App.toast(e.message); }
       };
     });
-
-    var pager = document.getElementById("pager");
-    var totalPage = Math.max(1, Math.ceil(r.total / r.size));
-    if (totalPage <= 1) {
-      pager.innerHTML = "";
-    } else {
-      pager.innerHTML = '<span class="pg" id="prev">上一页</span><span class="pg on">' + r.page + '</span>'
-        + '<span class="pg" id="next">下一页</span><span class="of">第 ' + r.page + ' 页 / 共 ' + totalPage + ' 页 · 共 ' + r.total + ' 张</span>';
-      document.getElementById("prev").onclick = function () { if (page > 1) { page--; loadPhotos(); } };
-      document.getElementById("next").onclick = function () { if (page < totalPage) { page++; loadPhotos(); } };
-    }
+    root.querySelectorAll("[data-del]").forEach(function (b) {
+      b.onclick = async function () {
+        var memberZone = b.dataset.zone === "1";
+        if (!confirm(memberZone
+          ? "删掉这张？成员区的照片直接消失，不进回收站。"
+          : "把这张移进回收站？30 天内还能捞回来。")) return;
+        try {
+          await App.del("/api/photos/" + b.dataset.del);
+          App.toast(memberZone ? "删掉了" : "已经放进回收站", true);
+          await refreshAll();
+        } catch (e) { App.toast(e.message); }
+      };
+    });
   }
 
-  document.getElementById("delBtn").onclick = async function () {
+  async function refreshAll() {
+    await loadAlbum();
+    await loadCats();
+    await loadPhotos();
+  }
+
+  /* ---------- 成员 ---------- */
+  $("memBtn").onclick = async function () {
+    $("memList").innerHTML = '<div class="mzempty">正在读…</div>';
+    $("memModal").style.display = "flex";
+    try {
+      var r = await App.get("/api/albums/" + albumId + "/members");
+      renderMembers(r);
+    } catch (e) {
+      $("memModal").style.display = "none";
+      App.toast(e.message);
+    }
+  };
+  $("memClose").onclick = function () { $("memModal").style.display = "none"; };
+  $("memModal").onclick = function (e) { if (e.target.id === "memModal") $("memModal").style.display = "none"; };
+
+  function renderMembers(r) {
+    var list = r.items || [];
+    var ownerCount = list.filter(function (m) { return m.role === "owner"; }).length;
+    var admins = list.filter(function (m) { return m.role === "admin"; }).length;
+    $("memHint").textContent = "一作 " + ownerCount + " 人 · 管理员 " + admins + " 人 · 其余 " + (list.length - ownerCount - admins) + " 人";
+
+    $("memList").innerHTML = list.map(function (m) {
+      var acts = "";
+      if (m.role !== "owner" && m.isMe && can.manageMembers) {
+        /* 自己不能操作自己 */
+      }
+      if (!m.isMe && m.role !== "owner") {
+        if (can.grantAdmin) {
+          if (m.role !== "admin") acts += '<button class="btn-mini" data-role="admin" data-uid="' + m.userId + '">设为管理员</button>';
+          else acts += '<button class="btn-mini" data-role="member" data-uid="' + m.userId + '">降为成员</button>';
+          if (m.role !== "guest") acts += '<button class="btn-mini" data-role="guest" data-uid="' + m.userId + '">设为访客</button>';
+          acts += '<button class="btn-mini bad" data-rm="' + m.userId + '">移除</button>';
+          acts += '<button class="btn-mini warn" data-transfer="' + m.userId + '">转为新一作</button>';
+        } else if (can.manageMembers) {
+          if (m.role === "guest" || m.role === "member") {
+            acts += '<button class="btn-mini bad" data-rm="' + m.userId + '">移除</button>';
+          }
+        }
+      }
+      return '<div class="memrow">'
+        + '<span class="avatar" style="width:30px;height:30px;font-size:12px">' + App.esc(App.avatarChar(m.nickname)) + "</span>"
+        + '<div class="memtx"><b>' + App.esc(m.nickname) + (m.isMe ? '<span class="tag-me">你</span>' : "") + "</b>"
+        + "<span>" + (m.email ? App.esc(m.email) : "加入于 " + App.esc(m.joinedAt)) + "</span></div>"
+        + '<span class="memrole ' + m.role + '">' + m.roleName + "</span>"
+        + (acts ? '<div class="memops">' + acts + "</div>" : "")
+        + "</div>";
+    }).join("");
+
+    $("memList").querySelectorAll("[data-role]").forEach(function (b) {
+      b.onclick = async function () {
+        try {
+          await App.put("/api/albums/" + albumId + "/members/" + b.dataset.uid, { role: b.dataset.role });
+          App.toast("身份改了", true);
+          renderMembers(await App.get("/api/albums/" + albumId + "/members"));
+          await refreshAll();
+        } catch (e) { App.toast(e.message); }
+      };
+    });
+    $("memList").querySelectorAll("[data-rm]").forEach(function (b) {
+      b.onclick = async function () {
+        if (!confirm("把这个人移出相册？他的照片和评论还留着。")) return;
+        try {
+          await App.del("/api/albums/" + albumId + "/members/" + b.dataset.rm);
+          App.toast("移出去了", true);
+          renderMembers(await App.get("/api/albums/" + albumId + "/members"));
+          await refreshAll();
+        } catch (e) { App.toast(e.message); }
+      };
+    });
+    $("memList").querySelectorAll("[data-transfer]").forEach(function (b) {
+      b.onclick = async function () {
+        var who = list.filter(function (m) { return String(m.userId) === b.dataset.transfer; })[0];
+        if (!confirm("把一作转给「" + (who ? who.nickname : "对方") + "」？\n\n转完你就变成普通成员，不能再管成员和类别。这个操作不能自己撤回。")) return;
+        try {
+          await App.post("/api/albums/" + albumId + "/transfer", { userId: Number(b.dataset.transfer) });
+          App.toast("一作已经转过去了", true);
+          $("memModal").style.display = "none";
+          await refreshAll();
+        } catch (e) { App.toast(e.message); }
+      };
+    });
+  }
+
+  /* ---------- 邀请码 ---------- */
+  $("invBtn").onclick = async function () {
+    $("invModal").style.display = "flex";
+    await renderInvite();
+  };
+  $("invClose").onclick = function () { $("invModal").style.display = "none"; };
+  $("invModal").onclick = function (e) { if (e.target.id === "invModal") $("invModal").style.display = "none"; };
+
+  async function renderInvite() {
+    var body = $("invBody");
+    if (album.visibility !== 1) {
+      body.innerHTML = '<div class="invbox"><p class="subtle">这本相册现在是私密状态，只有你一作能看，也就没有邀请码。</p>'
+        + '<p class="subtle">改成公开后，别人才能凭邀请码进来。</p>'
+        + (can.setVisibility ? '<button class="btn btn-primary btn-block" id="invOpen">转为公开</button>' : "")
+        + "</div>";
+      var ob = $("invOpen");
+      if (ob) ob.onclick = function () { setVisibility(1).then(function () { renderInvite(); }); };
+      return;
+    }
+    var code = album.inviteCode;
+    body.innerHTML = '<div class="invbox">'
+      + (code
+        ? '<div class="bigcode" id="bigCode">' + App.esc(code) + "</div>"
+          + '<div class="invacts"><button class="btn btn-sm btn-primary" id="invCopy">复制邀请码</button>'
+          + '<button class="btn btn-sm" id="invRegen">换一个</button></div>'
+        : '<p class="subtle">还没有邀请码，生成一个发给朋友。</p>'
+          + '<button class="btn btn-primary btn-block" id="invGen">生成邀请码</button>')
+      + '<div class="invtip">对方打开网站 → 相册页点「添加邀请码」→ 输入这 6 位 → 选访客或成员。</div>'
+      + "</div>";
+
+    var cp = $("invCopy");
+    if (cp) cp.onclick = function () { copy(code); };
+    var rg = $("invRegen");
+    if (rg) rg.onclick = async function () {
+      if (!confirm("换一个邀请码？旧的就作废了，已经进来的人不受影响。")) return;
+      await genCode();
+      await renderInvite();
+    };
+    var gg = $("invGen");
+    if (gg) gg.onclick = async function () { await genCode(); await renderInvite(); };
+  }
+
+  async function genCode() {
+    try {
+      await App.post("/api/albums/" + albumId + "/invite", {});
+      App.toast("邀请码生成好了", true);
+      await loadAlbum();
+      await renderInvite();
+    } catch (e) { App.toast(e.message); }
+  }
+
+  async function setVisibility(v) {
+    try {
+      await App.put("/api/albums/" + albumId, { visibility: v });
+      App.toast(v === 1 ? "已转为公开" : "已转为私密", true);
+      await refreshAll();
+    } catch (e) { App.toast(e.message); }
+  }
+
+  /* ---------- 类别 ---------- */
+  function openAcat() {
+    $("acatModal").style.display = "flex";
+    $("acatName").value = "";
+    $("acatName").focus();
+  }
+  $("acatCancel").onclick = function () { $("acatModal").style.display = "none"; };
+  $("acatOk").onclick = async function () {
+    var name = $("acatName").value.trim();
+    if (!name) { App.toast("类别名不能空着"); return; }
+    try {
+      await App.post("/api/albums/" + albumId + "/categories", { name: name });
+      $("acatModal").style.display = "none";
+      await loadCats();
+      App.toast("类别建好了", true);
+    } catch (e) { App.toast(e.message); }
+  };
+  $("acatName").addEventListener("keydown", function (e) {
+    if (e.key === "Enter") { e.preventDefault(); $("acatOk").click(); }
+  });
+
+  /* ---------- 相册本身 ---------- */
+  $("renameBtn").onclick = async function () {
+    var name = prompt("相册名", album.name);
+    if (name == null) return;
+    name = name.trim();
+    if (!name || name === album.name) return;
+    try {
+      await App.put("/api/albums/" + albumId, { name: name });
+      App.toast("改好了", true);
+      await refreshAll();
+    } catch (e) { App.toast(e.message); }
+  };
+
+  $("delBtn").onclick = async function () {
     if (!confirm("删掉《" + album.name + "》？相册里的照片会一起进回收站。")) return;
     try {
       await App.del("/api/albums/" + albumId);
@@ -146,26 +610,33 @@
     } catch (e) { App.toast(e.message); }
   };
 
-  document.getElementById("renameBtn").onclick = async function () {
-    var name = prompt("相册名", album.name);
-    if (!name) return;
-    try {
-      await App.put("/api/albums/" + albumId, { name: name.trim(), categoryId: album.categoryId });
-      App.toast("改好了", true);
-      await load();
-    } catch (e) { App.toast(e.message); }
-  };
-
-  document.getElementById("q").addEventListener("input", function (e) {
+  var timer = null;
+  $("q").addEventListener("input", function (e) {
+    clearTimeout(timer);
     var k = e.target.value.trim();
-    if (!k) { render({ items: all, total: all.length, page: page, size: size }); return; }
-    render({ items: all.filter(function (p) { return p.originalName.indexOf(k) >= 0; }), total: all.length, page: page, size: size });
+    timer = setTimeout(function () {
+      if (!lastData) return;
+      var all = lastData.items || [];
+      if (!k) { renderPhotos(lastData); return; }
+      var hit = all.filter(function (p) { return String(p.originalName).indexOf(k) >= 0; });
+      renderPhotos({ items: hit, total: hit.length, page: 1, size: size });
+    }, 160);
+  });
+  document.addEventListener("keydown", function (e) {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      $("q").focus();
+    }
   });
 
   try {
-    await load();
+    await loadAlbum();
+    await loadCats();
+    await loadPhotos();
   } catch (e) {
-    App.fail(document.getElementById("wall"), e);
+    App.fail($("wall"), e);
+    $("roleBar").style.display = "none";
+    $("acatBar").style.display = "none";
   }
 })();
 </script>

@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>相册管理 · 拾光相册</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<aside class="rail">
+  <a class="mark" href="albums.html" title="拾光相册">拾</a>
+  <nav>
+    <a class="it" href="albums.html"><i class="ic ic-grid"></i><span>相册</span></a>
+    <a class="it" href="upload.html"><i class="ic ic-upload"></i><span>上传</span></a>
+    <a class="it" href="recycle.html"><i class="ic ic-trash"></i><span>回收站</span></a>
+    <a class="it on" href="manage.html"><i class="ic ic-shield"></i><span>管理</span></a>
+    <div class="sep"></div>
+    <a class="it" href="admin-categories.html"><i class="ic ic-tag"></i><span>类别</span></a>
+    <a class="it" href="admin-users.html"><i class="ic ic-users"></i><span>用户</span></a>
+  </nav>
+  <div class="grow"></div>
+  <div class="foot">
+    <a class="it" href="settings.html"><i class="ic ic-gear"></i><span>设置</span></a>
+    <a class="avatar" href="settings.html" title="我">我</a>
+  </div>
+</aside>
+<div class="shell">
+<header class="topbar">
+  <div class="crumb"><b>后台</b><i class="sep">/</i><b>相册管理</b></div>
+  <div class="searchbox">
+    <i class="ic ic-search"></i>
+    <input type="text" id="q" placeholder="按相册名找">
+    <kbd>Ctrl K</kbd>
+  </div>
+  <div class="tb-acts"><a class="avatar" href="settings.html">我</a></div>
+</header>
+<main class="page">
+<div class="pagehead">
+  <h1>相册管理</h1>
+  <span class="sub">这里只看你是一作或管理员的相册；普通成员和访客的相册不在这里</span>
+  <div class="end"><a class="btn btn-sm" href="albums.html"><i class="ic ic-grid ic-s"></i>回我的相册</a></div>
+</div>
+
+<div class="stats" style="margin-bottom:16px">
+  <div class="s accent"><b id="stAll">0</b><span>我管理的相册</span></div>
+  <div class="s"><b id="stOwner">0</b><span>我是一作</span></div>
+  <div class="s"><b id="stAdmin">0</b><span>我是管理员</span></div>
+  <div class="s"><b id="stPend">0</b><span>待我审核</span></div>
+</div>
+
+<div class="tablecard">
+  <div class="tblbar">
+    <b>相册清单</b>
+    <span class="subtle" id="cnt">0 本</span>
+    <div class="grow"></div>
+    <span class="hint">一作能设管理员和转移身份；管理员能审核、管类别、移除访客和成员</span>
+  </div>
+  <table>
+    <thead><tr>
+      <th style="width:280px">相册</th>
+      <th style="width:96px">我的身份</th>
+      <th style="width:88px">可见性</th>
+      <th style="width:130px">邀请码</th>
+      <th class="r" style="width:76px">成员</th>
+      <th class="r" style="width:82px">待审核</th>
+      <th style="width:140px">更新时间</th>
+      <th style="width:128px">操作</th>
+    </tr></thead>
+    <tbody id="rows"><tr><td colspan="8" class="tdtip">正在读…</td></tr></tbody>
+  </table>
+</div>
+
+<div class="permnote">
+  <i class="ic ic-shield ic-l"></i>
+  <div>
+    <b>身份边界</b>
+    <p>一作：改公开/私密、管类别、审核、增删照片、设管理员、转移一作、删相册。管理员：管类别、上传、审核、删照片、移除访客和成员。成员：上传到成员区、评论、只能删自己传的成员区照片。访客：只能看。</p>
+  </div>
+</div>
+</main>
+<footer class="footer">
+  <span>拾光相册 · 电子相册系统</span>
+  <span class="sp">·</span>
+  <span>系统级后台（类别、用户）仍然只有 role = 1 的账号能进</span>
+  <span class="end">v2.0</span>
+</footer>
+</div>
+<script src="cloud-config.js"></script>
+<script src="api.js"></script>
+<script>
+(async function () {
+  var me = await App.initShell();
+  if (!me) return;
+
+  var rows = [];
+  var kw = "";
+
+  function rowHtml(a) {
+    var roleCls = a.role === "owner" ? "own" : "adm";
+    var vis = a.visibility === 1 ? '<span class="chip ok">公开</span>' : '<span class="chip">私密</span>';
+    var code = a.visibility !== 1
+      ? '<span class="subtle">—</span>'
+      : (a.inviteCode
+        ? '<span class="codechip" data-copy="' + App.esc(a.inviteCode) + '">' + App.esc(a.inviteCode) + "</span>"
+        : '<button class="btn-mini" data-gen="' + a.id + '">生成</button>');
+    var pend = a.pendingCount
+      ? '<a class="pendlink" href="album-detail.html?id=' + a.id + '">' + a.pendingCount + " 张</a>"
+      : '<span class="subtle">0</span>';
+    return "<tr>"
+      + '<td><div class="mediacell"><span class="cthumb">'
+      + (a.coverUrl ? '<img src="' + a.coverUrl + '" alt="">' : '<i class="ic ic-photo"></i>')
+      + "</span><div class=\"tx\"><b>" + App.esc(a.name) + "</b><span>一作 " + App.esc(a.ownerName || "—")
+      + " · " + (a.categoryName ? App.esc(a.categoryName) : "未分类") + "</span></div></div></td>"
+      + '<td><span class="rolechip sm ' + roleCls + '">' + a.roleName + "</span></td>"
+      + "<td>" + vis + "</td>"
+      + "<td>" + code + "</td>"
+      + '<td class="r">' + a.memberCount + "</td>"
+      + '<td class="r">' + pend + "</td>"
+      + '<td><span class="subtle">' + App.esc(a.updatedAt) + "</span></td>"
+      + '<td><div class="ops"><a href="album-detail.html?id=' + a.id + '">管理</a>'
+      + '<a href="album-detail.html?id=' + a.id + '#mzone">审核</a></div></td></tr>';
+  }
+
+  function render() {
+    var list = kw ? rows.filter(function (a) { return String(a.name).toLowerCase().indexOf(kw) >= 0; }) : rows;
+    var box = document.getElementById("rows");
+    if (!list.length) {
+      box.innerHTML = '<tr><td colspan="8" class="tdtip">'
+        + (rows.length ? "没有叫「" + App.esc(kw) + "」的相册"
+          : "你还没有管着任何相册。自己建一本，或者用邀请码以管理员/成员身份加入别人的相册")
+        + "</td></tr>";
+    } else {
+      box.innerHTML = list.map(rowHtml).join("");
+    }
+    document.getElementById("cnt").textContent = rows.length + " 本";
+
+    box.querySelectorAll("[data-copy]").forEach(function (el) {
+      el.onclick = function () {
+        var t = el.dataset.copy;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(t).then(function () { App.toast("复制好了", true); });
+        } else { App.toast("邀请码：" + t); }
+      };
+    });
+    box.querySelectorAll("[data-gen]").forEach(function (b) {
+      b.onclick = async function () {
+        try {
+          await App.post("/api/albums/" + b.dataset.gen + "/invite", {});
+          App.toast("邀请码生成好了", true);
+          await load();
+        } catch (e) { App.toast(e.message); }
+      };
+    });
+
+    var own = rows.filter(function (a) { return a.role === "owner"; }).length;
+    var adm = rows.filter(function (a) { return a.role === "admin"; }).length;
+    var pend = rows.reduce(function (s, a) { return s + (a.pendingCount || 0); }, 0);
+    document.getElementById("stAll").textContent = rows.length;
+    document.getElementById("stOwner").textContent = own;
+    document.getElementById("stAdmin").textContent = adm;
+    document.getElementById("stPend").textContent = pend;
+  }
+
+  async function load() {
+    var mine = await App.get("/api/albums");
+    var joined = [];
+    try { joined = await App.get("/api/albums/joined"); } catch (e) { joined = []; }
+    rows = mine.concat(joined.filter(function (a) { return a.role === "admin"; }));
+    render();
+  }
+
+  document.getElementById("q").addEventListener("input", function (e) {
+    kw = e.target.value.trim().toLowerCase();
+    render();
+  });
+  document.addEventListener("keydown", function (e) {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      document.getElementById("q").focus();
+    }
+  });
+
+  try {
+    await load();
+  } catch (e) {
+    App.fail(document.getElementById("rows"), e);
+  }
+})();
+</script>
+</body>
+</html>

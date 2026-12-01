@@ -20,5 +20,9 @@ public record PhotoView(
         Long prevId,
         Long nextId,
         Integer albumIndex,
-        Integer albumTotal) {
+        Integer albumTotal,
+        Long albumCategoryId,
+        int zone,
+        int review,
+        String uploaderName) {
 }

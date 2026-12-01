@@ -10,6 +10,7 @@ public record Album(
         Long coverPhotoId,
         int photoCount,
         int visibility,
+        String inviteCode,
         int status,
         LocalDateTime createdAt,
         LocalDateTime updatedAt) {

@@ -18,8 +18,6 @@ import org.springframework.boot.ApplicationRunner;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 
-<<<<<<< HEAD
-=======
 import javax.imageio.ImageIO;
 import java.awt.Color;
 import java.awt.GradientPaint;
@@ -29,12 +27,10 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.util.List;
 import java.util.UUID;
->>>>>>> origin/feat/react-frontend
 
 /**
- * 首次启动写入管理员、默认类别、演示普通账号及一本公开示例相册，省得现场演示时库是空的。
+ * 首次启动写入管理员、演示普通账号及一本公开示例相册，省得现场演示时库是空的。类别不预置。
  */
 @Component
 public class DataSeeder implements ApplicationRunner {
@@ -126,7 +122,7 @@ public class DataSeeder implements ApplicationRunner {
             storage.put(thumbKey, meta.thumb(), "image/jpeg");
 
             long photoId = photos.insert(new Photo(null, albumId, owner.id(), fileKey, thumbKey,
-                    "随园樱花.jpg", imgBytes.length, meta.width(), meta.height(), null, 0, null, now));
+                    "随园樱花.jpg", imgBytes.length, meta.width(), meta.height(), null, 0, null, now, null, 0, 0));
             albums.addPhotoCount(albumId, 1);
             albums.updateCover(albumId, photoId, now);
 

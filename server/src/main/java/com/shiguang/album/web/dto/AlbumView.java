@@ -12,5 +12,12 @@ public record AlbumView(
         boolean mine,
         Long coverPhotoId,
         String coverUrl,
-        String updatedAt) {
+        String updatedAt,
+        int pendingCount,
+        int memberCount,
+        String inviteCode,
+        boolean hasInvite,
+        String role,
+        String roleName,
+        AlbumPerms can) {
 }

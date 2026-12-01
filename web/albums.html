@@ -12,6 +12,7 @@
     <a class="it on" href="albums.html"><i class="ic ic-grid"></i><span>相册</span></a>
     <a class="it" href="upload.html"><i class="ic ic-upload"></i><span>上传</span></a>
     <a class="it" href="recycle.html"><i class="ic ic-trash"></i><span>回收站</span></a>
+    <a class="it" href="manage.html"><i class="ic ic-shield"></i><span>管理</span></a>
     <div class="sep"></div>
     <a class="it" href="admin-categories.html"><i class="ic ic-tag"></i><span>类别</span></a>
     <a class="it" href="admin-users.html"><i class="ic ic-users"></i><span>用户</span></a>
@@ -30,14 +31,17 @@
     <input type="text" id="q" placeholder="搜索相册名">
     <kbd>Ctrl K</kbd>
   </div>
-  <div class="tb-acts"><a class="btn btn-primary btn-sm" href="upload.html"><i class="ic ic-plus"></i>上传</a><a class="avatar" href="settings.html">我</a></div>
+  <div class="tb-acts"><button class="btn btn-sm" id="joinBtn"><i class="ic ic-mail ic-s"></i>添加邀请码</button><a class="btn btn-primary btn-sm" href="upload.html"><i class="ic ic-plus"></i>上传</a><a class="avatar" href="settings.html">我</a></div>
 </header>
 <main class="page">
 <div class="pagehead">
   <h1>我的相册</h1>
   <span class="sub" id="summary">正在读…</span>
   <div class="end">
-    <div class="seg"><a class="on" href="#" title="网格"><i class="ic ic-grid ic-s"></i></a></div>
+    <div class="viewtabs" id="viewTabs">
+      <a class="on" href="#" data-view="mine">我创建的</a>
+      <a href="#" data-view="joined" id="joinedTab" style="display:none">我参与的</a>
+    </div>
   </div>
 </div>
 
@@ -49,7 +53,7 @@
 </div>
 
 <div class="toolbar" style="margin-top:16px">
-  <div class="filterbar">
+  <div class="filterbar" id="filterbar">
     <div class="scope" id="scope">
       <a class="on" href="#" data-scope="all">全部<span class="n" id="nAll">0</span></a>
       <a href="#" data-scope="none">未分类<span class="n" id="nNone">0</span></a>
@@ -79,9 +83,40 @@
     <div class="field"><label>相册名</label><input class="input" id="mName" placeholder="比如：樱花开了" maxlength="30"></div>
     <div class="field"><label>类别</label><select class="input" id="mCat"><option value="">不分类</option></select>
       <div class="mini-tip">类别由你自己定，没有合适的就点下面「新建类别」</div></div>
+    <div class="field"><label>谁能看</label>
+      <div class="radiorow" id="mVis">
+        <label><input type="radio" name="vis" value="0" checked> 私密，只有我能看</label>
+        <label><input type="radio" name="vis" value="1"> 公开，可以发邀请码</label>
+      </div>
+      <div class="mini-tip">建好之后还能在相册里改；改成私密后，成员和访客都进不来</div>
+    </div>
     <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:6px">
       <button class="btn btn-sm" id="mCancel">取消</button>
       <button class="btn btn-primary btn-sm" id="mOk">建好了</button>
+    </div>
+  </div>
+</div>
+
+<div id="joinModal" style="display:none;position:fixed;inset:0;background:rgba(16,28,48,.38);z-index:83;align-items:center;justify-content:center">
+  <div class="card" style="width:372px;padding:20px;background:#fff">
+    <div class="modalhd"><b>添加邀请码</b><span>别人把邀请码发给你，输入就能进他的相册</span></div>
+    <div class="field"><label>6 位邀请码</label>
+      <input class="input codein" id="jCode" maxlength="6" placeholder="大小写字母和数字" autocomplete="off" spellcheck="false">
+    </div>
+    <div class="field"><label>用什么身份进去</label>
+      <div class="picks" id="jRole">
+        <button type="button" class="pick on" data-role="guest">
+          <b>访客</b><span>只能看照片和评论，不能上传</span>
+        </button>
+        <button type="button" class="pick" data-role="member">
+          <b>成员</b><span>能上传、评论、改相册内容；上传先进成员区等审核</span>
+        </button>
+      </div>
+    </div>
+    <div class="modalfoot">
+      <span class="hint" id="jHint">加入后可以随时退出这本相册</span>
+      <button class="btn btn-sm" id="jCancel">取消</button>
+      <button class="btn btn-primary btn-sm" id="jOk">加入</button>
     </div>
   </div>
 </div>
@@ -127,8 +162,10 @@
   }
 
   var albums = [];
+  var joined = [];
   var cats = [];
   var filter = "";
+  var view = "mine";
 
   function coverHtml(a) {
     if (a.coverUrl) {
@@ -139,21 +176,35 @@
   }
 
   function cardHtml(a) {
+    var isMine = a.mine;
     var chip = a.categoryName
       ? '<span class="chip blue cat-pick" data-pick="' + a.id + '" title="点一下换类别">' + App.esc(a.categoryName) + '</span>'
       : '<span class="chip ghost cat-pick" data-pick="' + a.id + '" title="点一下分个类别">未分类</span>';
+    var vis = a.visibility === 1
+      ? '<span class="vistag pub">公开</span>'
+      : '<span class="vistag">私密</span>';
+    var invite = (a.visibility === 1 && a.inviteCode)
+      ? '<span class="codechip" data-copy="' + App.esc(a.inviteCode) + '" title="点一下复制邀请码">'
+        + '<i class="ic ic-mail ic-s"></i>' + App.esc(a.inviteCode) + "</span>"
+      : (a.visibility === 1 ? '<span class="codechip off">还没有邀请码</span>' : "");
+    var roleTag = isMine ? "" : '<span class="rolechip sm ' + (a.role === "admin" ? "adm" : "") + '">' + a.roleName + "</span>";
+    var pending = a.pendingCount ? '<span class="pendtag">待审 ' + a.pendingCount + "</span>" : "";
+
     return '<a class="album" href="album-detail.html?id=' + a.id + '">'
       + '<div class="cover">' + coverHtml(a)
       + '<span class="badge"><i class="ic ic-photo ic-s"></i>' + a.photoCount + ' 张</span>'
-      + '<span class="quick"><span class="qa" data-pick="' + a.id + '" role="button" tabindex="0" title="换类别">'
-      + '<i class="ic ic-tag ic-s"></i></span></span></div>'
-      + '<div class="body"><div class="txt"><h3>' + App.esc(a.name) + '</h3>'
-      + '<div class="meta">' + chip
-      + '<span>' + App.esc(a.updatedAt || "") + '</span></div></div></div></a>';
+      + '<span class="viscorner">' + vis + "</span>"
+      + (isMine ? '<span class="quick"><span class="qa" data-pick="' + a.id + '" role="button" tabindex="0" title="换类别">'
+        + '<i class="ic ic-tag ic-s"></i></span></span>' : "")
+      + '</div>'
+      + '<div class="body"><div class="txt"><h3>' + App.esc(a.name) + roleTag + '</h3>'
+      + '<div class="meta">' + (isMine ? chip : '<span class="subtle">一作 ' + App.esc(a.ownerName || "—") + "</span>")
+      + '<span>' + App.esc(a.updatedAt || "") + "</span></div>"
+      + '<div class="meta2">' + invite + pending + "</div></div></div></a>";
   }
 
   /* 网格每次都是重建的，事件必须跟着重新挂，不能先绑再改 innerHTML */
-  function renderGrid(list, tip, withReset) {
+  function renderGrid(list, tip, withReset, withNew) {
     var grid = document.getElementById("grid");
     var html = "";
     if (!list.length) {
@@ -163,9 +214,12 @@
         + '</div>';
     }
     html += list.map(cardHtml).join("");
-    html += '<a class="new-album" href="#" id="gridNew"><span class="plus"><i class="ic ic-plus ic-l"></i></span><span>新建相册</span></a>';
+    if (withNew !== false) {
+      html += '<a class="new-album" href="#" id="gridNew"><span class="plus"><i class="ic ic-plus ic-l"></i></span><span>新建相册</span></a>';
+    }
     grid.innerHTML = html;
-    document.getElementById("gridNew").onclick = function (e) { e.preventDefault(); openModal(); };
+    var gn = document.getElementById("gridNew");
+    if (gn) gn.onclick = function (e) { e.preventDefault(); openModal(); };
 
     /* 卡片上的「换类别」：封面左上角的图标 + 底部的类别小标，点哪个都行 */
     grid.querySelectorAll("[data-pick]").forEach(function (el) {
@@ -176,6 +230,14 @@
       };
       el.onkeydown = function (e) {
         if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openPick(Number(el.dataset.pick)); }
+      };
+    });
+
+    grid.querySelectorAll("[data-copy]").forEach(function (el) {
+      el.onclick = function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        copyText(el.dataset.copy);
       };
     });
 
@@ -206,6 +268,17 @@
   function isUncat(a) { return a.categoryId == null || a.categoryId === ""; }
 
   function render() {
+    if (view === "joined") {
+      document.getElementById("filterbar").style.display = "none";
+      renderGrid(joined, '还没有凭邀请码加入的相册。点右上角「添加邀请码」，输入朋友发来的 6 位码。', false, false);
+      document.getElementById("summary").textContent = "参与的相册 " + joined.length + " 本";
+      document.getElementById("stAlbums").textContent = joined.length;
+      document.getElementById("stPhotos").textContent = joined.reduce(function (s, a) { return s + a.photoCount; }, 0);
+      document.getElementById("stCats").textContent = albums.length;
+      return;
+    }
+
+    document.getElementById("filterbar").style.display = "";
     var list = filter === "none"
       ? albums.filter(isUncat)
       : (filter ? albums.filter(function (a) { return String(a.categoryId) === filter; }) : albums);
@@ -218,7 +291,17 @@
     var photos = albums.reduce(function (s, a) { return s + a.photoCount; }, 0);
     document.getElementById("stAlbums").textContent = albums.length;
     document.getElementById("stPhotos").textContent = photos;
-    document.getElementById("summary").textContent = albums.length + " 个相册 · " + photos + " 张照片";
+    document.getElementById("summary").textContent = albums.length + " 个相册 · " + photos + " 张照片"
+      + (joined.length ? " · 还参与了 " + joined.length + " 本" : "");
+  }
+
+  function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { App.toast("邀请码复制好了", true); },
+        function () { App.toast("邀请码：" + text); });
+    } else {
+      App.toast("邀请码：" + text);
+    }
   }
 
   function renderPills() {
@@ -308,11 +391,24 @@
     var name = document.getElementById("mName").value.trim();
     if (!name) { App.toast("相册名不能空着"); return; }
     var cat = document.getElementById("mCat").value;
+    var vis = document.querySelector('input[name="vis"]:checked');
     try {
-      await App.post("/api/albums", { name: name, categoryId: cat ? Number(cat) : null });
+      var created = await App.post("/api/albums", {
+        name: name,
+        categoryId: cat ? Number(cat) : null,
+        visibility: vis && vis.value === "1" ? 1 : 0
+      });
       document.getElementById("modal").style.display = "none";
       App.toast("建好了", true);
       await load();
+      /* 新建的是公开相册，直接把邀请码也生成好，省一步 */
+      if (created && created.visibility === 1) {
+        try {
+          await App.post("/api/albums/" + created.id + "/invite", {});
+          await load();
+          App.toast("邀请码也生成好了", true);
+        } catch (e) { /* 生成失败不影响建相册 */ }
+      }
     } catch (err) {
       App.toast(err.message);
     }
@@ -327,9 +423,78 @@
 
   async function load() {
     albums = await App.get("/api/albums");
+    try {
+      joined = await App.get("/api/albums/joined");
+    } catch (e) {
+      joined = [];
+    }
+    var jt = document.getElementById("joinedTab");
+    jt.style.display = joined.length ? "" : "none";
+    if (!joined.length && view === "joined") view = "mine";
+    document.querySelectorAll("#viewTabs a").forEach(function (a) {
+      a.className = a.dataset.view === view ? "on" : "";
+    });
     renderPills();
     render();
   }
+
+  document.querySelectorAll("#viewTabs a").forEach(function (a) {
+    a.onclick = function (e) {
+      e.preventDefault();
+      view = a.dataset.view;
+      document.querySelectorAll("#viewTabs a").forEach(function (x) {
+        x.className = x.dataset.view === view ? "on" : "";
+      });
+      render();
+    };
+  });
+
+  /* ---- 添加邀请码 ---- */
+  var joinRole = "guest";
+
+  document.getElementById("joinBtn").onclick = function () {
+    document.getElementById("joinModal").style.display = "flex";
+    document.getElementById("jCode").value = "";
+    document.getElementById("jHint").textContent = "加入后可以随时退出这本相册";
+    setJoinRole("guest");
+    document.getElementById("jCode").focus();
+  };
+
+  function closeJoin() { document.getElementById("joinModal").style.display = "none"; }
+  document.getElementById("jCancel").onclick = closeJoin;
+  document.getElementById("joinModal").onclick = function (e) {
+    if (e.target.id === "joinModal") closeJoin();
+  };
+
+  function setJoinRole(r) {
+    joinRole = r;
+    document.querySelectorAll("#jRole .pick").forEach(function (b) {
+      b.className = "pick" + (b.dataset.role === r ? " on" : "");
+    });
+  }
+
+  document.querySelectorAll("#jRole .pick").forEach(function (b) {
+    b.onclick = function () { setJoinRole(b.dataset.role); };
+  });
+
+  document.getElementById("jOk").onclick = async function () {
+    var code = document.getElementById("jCode").value.trim();
+    if (!/^[A-Za-z0-9]{6}$/.test(code)) { App.toast("邀请码是 6 位字母或数字"); return; }
+    try {
+      var r = await App.post("/api/invites/" + code + "/join", { role: joinRole });
+      closeJoin();
+      App.toast(r.already ? "你本来就在这本相册里" : (joinRole === "member" ? "已作为成员加入" : "已作为访客加入"), true);
+      view = "joined";
+      await load();
+      if (r.albumId) location.href = "album-detail.html?id=" + r.albumId;
+    } catch (e) {
+      App.toast(e.message);
+    }
+  };
+
+  document.getElementById("jCode").addEventListener("keydown", function (e) {
+    if (e.key === "Enter") { e.preventDefault(); document.getElementById("jOk").click(); }
+  });
 
   /* 相册弹窗里的类别下拉：现有类别 + 一个「新建类别」入口 */
   function fillCatSelect(pick) {

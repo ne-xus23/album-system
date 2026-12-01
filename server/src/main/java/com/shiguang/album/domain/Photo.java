@@ -18,9 +18,17 @@ public record Photo(
         LocalDateTime shotAt,
         int status,
         LocalDateTime deletedAt,
-        LocalDateTime createdAt) {
+        LocalDateTime createdAt,
+        Long albumCategoryId,
+        int zone,
+        int review) {
 
     public boolean inRecycle() {
         return status == 1;
+    }
+
+    /** 成员区：成员上传、还没通过审核的照片。 */
+    public boolean inMemberZone() {
+        return zone == 1;
     }
 }

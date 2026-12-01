@@ -22,6 +22,7 @@ public class JdbcAlbumRepository implements AlbumRepository {
             rs.getObject("cover_photo_id", Long.class),
             rs.getInt("photo_count"),
             rs.getInt("visibility"),
+            rs.getString("invite_code"),
             rs.getInt("status"),
             Sql.time(rs, "created_at"),
             Sql.time(rs, "updated_at"));
@@ -120,5 +121,34 @@ public class JdbcAlbumRepository implements AlbumRepository {
                 "SELECT COUNT(*) FROM t_album WHERE category_id = ? AND status = 0",
                 Integer.class, categoryId);
         return n == null ? 0 : n;
+    }
+
+    @Override
+    public List<Album> findJoinedByUser(long userId) {
+        return jdbc.query(
+                "SELECT a.* FROM t_album a JOIN t_album_member m ON m.album_id = a.id "
+                        + "WHERE m.user_id = ? AND a.status = 0 AND a.visibility = 1 "
+                        + "ORDER BY a.updated_at DESC, a.id DESC",
+                MAPPER, userId);
+    }
+
+    @Override
+    public Optional<Album> findByInvite(String code) {
+        if (code == null || code.isBlank()) {
+            return Optional.empty();
+        }
+        List<Album> list = jdbc.query("SELECT * FROM t_album WHERE invite_code = ?", MAPPER, code);
+        return Optional.ofNullable(Sql.one(list));
+    }
+
+    @Override
+    public void setInvite(long id, String code, LocalDateTime now) {
+        jdbc.update("UPDATE t_album SET invite_code = ?, updated_at = ? WHERE id = ?", code, Sql.ts(now), id);
+    }
+
+    @Override
+    public void transferOwner(long id, long ownerId, String ownerName, LocalDateTime now) {
+        jdbc.update("UPDATE t_album SET owner_id = ?, updated_at = ? WHERE id = ?",
+                ownerId, Sql.ts(now), id);
     }
 }
