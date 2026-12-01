@@ -9,12 +9,14 @@ import com.shiguang.album.web.dto.AlbumPhotosView;
 import com.shiguang.album.domain.User;
 import com.shiguang.album.repository.AlbumRepository;
 import com.shiguang.album.repository.CommentRepository;
+import com.shiguang.album.repository.PhotoLikeRepository;
 import com.shiguang.album.repository.PhotoRepository;
 import com.shiguang.album.repository.UserRepository;
 import com.shiguang.album.repository.jdbc.AlbumShareRepository;
 import com.shiguang.album.storage.StoragePort;
 import com.shiguang.album.storage.Thumbnailer;
 import com.shiguang.album.web.dto.PhotoView;
+import com.shiguang.album.web.dto.StorageView;
 import com.shiguang.album.web.dto.UploadResult;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -55,19 +57,22 @@ public class PhotoService {
     private final TransactionTemplate tx;
     private final AlbumAccessService access;
     private final AlbumShareRepository share;
+    private final PhotoLikeRepository likes;
 
     private final long maxBytes;
     private final Set<String> allowed;
     private final int thumbWidth;
     private final int recycleDays;
+    private final long quotaBytes;
 
     public PhotoService(PhotoRepository photos, AlbumRepository albums, CommentRepository comments,
                         UserRepository users, StoragePort storage, TransactionTemplate tx,
-                        AlbumAccessService access, AlbumShareRepository share,
+                        AlbumAccessService access, AlbumShareRepository share, PhotoLikeRepository likes,
                         @Value("${album.upload.max-bytes}") long maxBytes,
                         @Value("${album.upload.allowed}") String allowed,
                         @Value("${album.upload.thumb-width}") int thumbWidth,
-                        @Value("${album.cleanup.days}") int recycleDays) {
+                        @Value("${album.cleanup.days}") int recycleDays,
+                        @Value("${album.storage.quota-bytes:1073741824}") long quotaBytes) {
         this.photos = photos;
         this.albums = albums;
         this.comments = comments;
@@ -76,10 +81,12 @@ public class PhotoService {
         this.tx = tx;
         this.access = access;
         this.share = share;
+        this.likes = likes;
         this.maxBytes = maxBytes;
         this.allowed = new HashSet<>(Arrays.asList(allowed.toLowerCase(Locale.ROOT).split(",")));
         this.thumbWidth = thumbWidth;
         this.recycleDays = recycleDays;
+        this.quotaBytes = quotaBytes;
     }
 
     /** 上传时带的相册内类别：空表示不归类，给了就必须是这本相册自己的类别。 */
@@ -384,6 +391,7 @@ public class PhotoService {
 
     private void deleteForever(Photo photo) {
         comments.deleteByPhoto(photo.id());
+        likes.deleteByPhoto(photo.id());
         photos.deleteById(photo.id());
         Runnable deleteFiles = () -> {
             storage.delete(photo.fileKey());
@@ -432,6 +440,164 @@ public class PhotoService {
         return photo;
     }
 
+    /** 改名：上传者本人、或者这本相册的一作/管理员。 */
+    @Transactional
+    public void rename(long uid, long photoId, String rawName) {
+        Photo photo = photos.findById(photoId).orElseThrow(() -> new BizException(404, "照片不存在"));
+        if (photo.status() != 0) {
+            throw new BizException(400, "回收站里的照片先恢复再改名");
+        }
+        AlbumAccessService.Access ac = access.requireView(uid, photo.albumId());
+        boolean mine = photo.ownerId() != null && photo.ownerId() == uid;
+        if (!mine && !ac.can().editAlbum()) {
+            throw new BizException(403, "只能给自己的照片改名");
+        }
+        String name = rawName == null ? "" : rawName.trim();
+        if (name.isEmpty()) {
+            throw new BizException(400, "名字不能空着");
+        }
+        if (name.length() > 60) {
+            throw new BizException(400, "名字最多 60 个字");
+        }
+        photos.rename(photoId, name);
+    }
+
+    /** 移动到自己的另一本相册：相册内类别跨相册没有意义，一起清掉。 */
+    @Transactional
+    public void moveToAlbum(long uid, long photoId, long targetAlbumId) {
+        Photo photo = photos.findById(photoId).orElseThrow(() -> new BizException(404, "照片不存在"));
+        if (photo.status() != 0) {
+            throw new BizException(400, "回收站里的照片先恢复再移动");
+        }
+        if (photo.inMemberZone()) {
+            throw new BizException(400, "成员区的照片要先审核进相册才能移动");
+        }
+        AlbumAccessService.Access ac = access.requireView(uid, photo.albumId());
+        if (!ac.can().editAlbum()) {
+            throw new BizException(403, "只有一作和管理员能移动照片");
+        }
+        if (targetAlbumId == photo.albumId()) {
+            return;
+        }
+        Album target = albums.findById(targetAlbumId)
+                .filter(a -> a.status() == 0)
+                .orElseThrow(() -> new BizException(404, "目标相册不存在"));
+        if (target.ownerId() != uid) {
+            throw new BizException(403, "只能挪到自己的相册里");
+        }
+
+        long fromId = photo.albumId();
+        photos.moveToAlbum(photoId, targetAlbumId);
+        albums.addPhotoCount(fromId, -1);
+        albums.addPhotoCount(targetAlbumId, 1);
+
+        /* 封面跟着走：原相册封面被挪走了就换一张，目标相册没封面就用这张 */
+        albums.findById(fromId).ifPresent(a -> {
+            if (a.coverPhotoId() != null && a.coverPhotoId() == photoId) {
+                Long next = photos.findFirstInAlbum(fromId).map(Photo::id).orElse(null);
+                albums.updateCover(fromId, next, LocalDateTime.now());
+            }
+        });
+        albums.findById(targetAlbumId).ifPresent(a -> {
+            if (a.coverPhotoId() == null) {
+                albums.updateCover(targetAlbumId, photoId, LocalDateTime.now());
+            }
+        });
+    }
+
+    /** 回收站「全部恢复」：把这名用户回收站里的照片一次性还原。 */
+    @Transactional
+    public int restoreAll(long uid) {
+        List<Photo> list = photos.listRecycleAll(uid);
+        int n = 0;
+        for (Photo p : list) {
+            albums.findById(p.albumId()).ifPresent(a -> {
+                if (a.status() == 1) {
+                    albums.restore(a.id(), LocalDateTime.now());
+                }
+            });
+            photos.updateStatus(p.id(), 0, null);
+            albums.addPhotoCount(p.albumId(), 1);
+            n++;
+        }
+        return n;
+    }
+
+    /** 回收站「清空」：一条条真删，文件跟着走。 */
+    @Transactional
+    public int purgeAll(long uid) {
+        List<Photo> list = photos.listRecycleAll(uid);
+        for (Photo p : list) {
+            deleteForever(p);
+        }
+        return list.size();
+    }
+
+    /** 点赞 / 收藏：点一下切换，返回切换后的状态和总数。 */
+    @Transactional
+    public Map<String, Object> toggleLike(long uid, long photoId, String kind) {
+        if (!"like".equals(kind) && !"fav".equals(kind)) {
+            throw new BizException(400, "只支持 like 或 fav");
+        }
+        Photo photo = photos.findById(photoId).orElseThrow(() -> new BizException(404, "照片不存在"));
+        if (photo.status() != 0) {
+            throw new BizException(404, "照片不在正常状态");
+        }
+        access.requireView(uid, photo.albumId());
+        boolean on = likes.exists(photoId, uid, kind);
+        if (on) {
+            likes.remove(photoId, uid, kind);
+        } else {
+            likes.add(photoId, uid, kind);
+        }
+        return Map.of("on", !on, "count", likes.countByPhoto(photoId, kind));
+    }
+
+    /** 点赞 / 收藏的当前状态，照片页一进来就取一次。 */
+    public Map<String, Object> likeState(long uid, long photoId) {
+        Photo photo = photos.findById(photoId).orElseThrow(() -> new BizException(404, "照片不存在"));
+        if (photo.status() != 0) {
+            throw new BizException(404, "照片不在正常状态");
+        }
+        access.requireView(uid, photo.albumId());
+        return Map.of(
+                "likeCount", likes.countByPhoto(photoId, "like"),
+                "favCount", likes.countByPhoto(photoId, "fav"),
+                "liked", likes.exists(photoId, uid, "like"),
+                "faved", likes.exists(photoId, uid, "fav"));
+    }
+
+    /** 我收藏的照片：相册没权限或照片已删的跳过，不让收藏夹成为越权入口。 */
+    public List<PhotoView> favorites(long uid) {
+        List<PhotoView> out = new ArrayList<>();
+        for (Long id : likes.photoIdsByUser(uid, "fav")) {
+            Photo p = photos.findById(id).orElse(null);
+            if (p == null || p.status() != 0) {
+                continue;
+            }
+            Album a = albums.findById(p.albumId()).filter(x -> x.status() == 0).orElse(null);
+            if (a == null) {
+                continue;
+            }
+            try {
+                access.requireView(uid, a.id());
+                out.add(toView(uid, p, a, null, null, null, null));
+            } catch (BizException ignored) {
+                /* 已经没权限看这本相册了，收藏夹里也不该出现 */
+            }
+        }
+        return out;
+    }
+
+    /** 个人空间用量。 */
+    public StorageView storage(long uid) {
+        long used = photos.sumBytesByOwner(uid);
+        List<Album> mine = albums.findByOwner(uid);
+        long photoCount = mine.stream().mapToLong(a -> a.photoCount()).sum();
+        return new StorageView(used, quotaBytes, photoCount, mine.size(),
+                likes.countByUser(uid, "like"), likes.countByUser(uid, "fav"));
+    }
+
     private PhotoView toView(long uid, Photo p, Album album,
                              Long prevId, Long nextId, Integer albumIndex, Integer albumTotal) {
         String ownerNick = users.findById(p.ownerId()).map(User::nickname).orElse("已注销");
@@ -447,7 +613,9 @@ public class PhotoService {
                 ownerNick, p.ownerId() == uid, p.status(),
                 comments.countByPhoto(p.id()),
                 prevId, nextId, albumIndex, albumTotal,
-                p.albumCategoryId(), p.zone(), p.review(), ownerNick);
+                p.albumCategoryId(), p.zone(), p.review(), ownerNick,
+                likes.countByPhoto(p.id(), "like"), likes.countByPhoto(p.id(), "fav"),
+                likes.exists(p.id(), uid, "like"), likes.exists(p.id(), uid, "fav"));
     }
 
     private String extOf(String name) {

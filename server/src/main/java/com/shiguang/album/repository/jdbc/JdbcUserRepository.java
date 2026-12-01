@@ -76,6 +76,11 @@ public class JdbcUserRepository implements UserRepository {
     }
 
     @Override
+    public void updateRole(long id, int role) {
+        jdbc.update("UPDATE t_user SET role = ? WHERE id = ?", role, id);
+    }
+
+    @Override
     public List<User> search(String keyword, int offset, int limit) {
         String like = escapeLike(keyword);
         return jdbc.query(

@@ -8,6 +8,8 @@
   "use strict";
 
   var KEY = "shiguang.demo.v1";
+  /* 基础管理员：初始化数据里的那个账号，全站只有一个 */
+  var PRIMARY_EMAIL = "admin@shiguang.local";
   var db = null;
 
   function err(code, msg) {
@@ -114,6 +116,7 @@
     /* 老库补字段：以前存的 localStorage 没有成员、相册类别和可见性 */
     if (!db.albumMembers) db.albumMembers = [];
     if (!db.albumCategories) db.albumCategories = [];
+    if (!db.photoLikes) db.photoLikes = [];
     (db.albums || []).forEach(function (a) {
       if (a.visibility == null) a.visibility = 0;
       if (a.inviteCode === undefined) a.inviteCode = null;
@@ -136,7 +139,8 @@
     return {
       id: u.id, email: u.email, nickname: u.nickname,
       avatarKey: null, role: u.role, status: u.status, createdAt: u.createdAt,
-      admin: u.role === 1, enabled: u.status === 1
+      admin: u.role === 1, enabled: u.status === 1,
+      primary: String(u.email || '').toLowerCase() === PRIMARY_EMAIL
     };
   }
 
@@ -192,6 +196,10 @@
       review: p.review || 0,
       mine: p.ownerId === uid,
       status: p.status,
+      likeCount: (db.photoLikes || []).filter(function (x) { return x.photoId === p.id && x.kind === "like"; }).length,
+      favCount: (db.photoLikes || []).filter(function (x) { return x.photoId === p.id && x.kind === "fav"; }).length,
+      liked: (db.photoLikes || []).some(function (x) { return x.photoId === p.id && x.kind === "like" && x.userId === uid; }),
+      faved: (db.photoLikes || []).some(function (x) { return x.photoId === p.id && x.kind === "fav" && x.userId === uid; }),
       commentCount: db.comments.filter(function (c) { return c.photoId === p.id; }).length
     };
   }
@@ -802,6 +810,45 @@
         return photoView(ph, uid6);
       }
 
+      if (method === "PUT") {
+        if (ph.status !== 0) throw err(400, "回收站里的照片先恢复再改");
+        var gotE = requireAlbum(ph.albumId, uid6);
+        var canE = perms(gotE.role, gotE.album);
+
+        if (body.name != null) {
+          if (ph.ownerId !== uid6 && !canE.editAlbum) throw err(403, "只能给自己的照片改名");
+          var nmE = String(body.name).trim();
+          if (!nmE) throw err(400, "名字不能空着");
+          if (nmE.length > 60) throw err(400, "名字最多 60 个字");
+          ph.originalName = nmE;
+        }
+
+        if (body.albumId != null) {
+          if (ph.zone === 1) throw err(400, "成员区的照片要先审核进相册才能移动");
+          if (!canE.editAlbum) throw err(403, "只有一作和管理员能移动照片");
+          var toId = Number(body.albumId);
+          if (toId !== ph.albumId) {
+            var toA = db.albums.filter(function (a) { return a.id === toId && a.status === 0; })[0];
+            if (!toA) throw err(404, "目标相册不存在");
+            if (toA.ownerId !== uid6) throw err(403, "只能挪到自己的相册里");
+            var fromA = gotE.album;
+            fromA.photoCount = Math.max(0, fromA.photoCount - 1);
+            ph.albumId = toId;
+            ph.albumCategoryId = null;
+            toA.photoCount += 1;
+            if (fromA.coverPhotoId === ph.id) {
+              var nxM = db.photos.filter(function (p) { return p.albumId === fromA.id && p.status === 0 && p.zone !== 1; })[0];
+              fromA.coverPhotoId = nxM ? nxM.id : null;
+            }
+            if (!toA.coverPhotoId) toA.coverPhotoId = ph.id;
+            touch(fromA);
+            touch(toA);
+          }
+        }
+        save();
+        return null;
+      }
+
       if (method === "DELETE") {
         if (ph.status !== 0) throw err(400, "这张照片已经在回收站了");
         var gotD = requireAlbum(ph.albumId, uid6);
@@ -815,6 +862,7 @@
           }
           db.photos = db.photos.filter(function (p) { return p.id !== pid; });
           db.comments = db.comments.filter(function (c) { return c.photoId !== pid; });
+          db.photoLikes = (db.photoLikes || []).filter(function (x) { return x.photoId !== pid; });
           if (gotD.album.coverPhotoId === pid) gotD.album.coverPhotoId = null;
           touch(gotD.album);
           save();
@@ -838,6 +886,70 @@
       }
     }
 
+    /* ---- 照片改名 / 移动 / 点赞收藏 ---- */
+    if ((m = u.path.match(/^\/api\/photos\/(\d+)\/toggle$/)) && method === "POST") {
+      var uidT = me().id;
+      var phT = needPhoto(Number(m[1]));
+      if (phT.status !== 0) throw err(404, "照片不存在");
+      requireAlbum(phT.albumId, uidT);
+      var kindT = u.q.kind === "fav" ? "fav" : "like";
+      var exT = (db.photoLikes || []).filter(function (x) {
+        return x.photoId === phT.id && x.userId === uidT && x.kind === kindT;
+      })[0];
+      if (exT) {
+        db.photoLikes = db.photoLikes.filter(function (x) { return x !== exT; });
+      } else {
+        db.photoLikes.push({ id: nextId(db.photoLikes), photoId: phT.id, userId: uidT, kind: kindT, createdAt: stamp() });
+      }
+      save();
+      return {
+        on: !exT,
+        count: db.photoLikes.filter(function (x) { return x.photoId === phT.id && x.kind === kindT; }).length
+      };
+    }
+
+    if ((m = u.path.match(/^\/api\/photos\/(\d+)\/likes$/)) && method === "GET") {
+      var uidK = me().id;
+      var phK = needPhoto(Number(m[1]));
+      requireAlbum(phK.albumId, uidK);
+      var lkK = (db.photoLikes || []).filter(function (x) { return x.photoId === phK.id; });
+      return {
+        likeCount: lkK.filter(function (x) { return x.kind === "like"; }).length,
+        favCount: lkK.filter(function (x) { return x.kind === "fav"; }).length,
+        liked: lkK.some(function (x) { return x.kind === "like" && x.userId === uidK; }),
+        faved: lkK.some(function (x) { return x.kind === "fav" && x.userId === uidK; })
+      };
+    }
+
+    if (u.path === "/api/favorites" && method === "GET") {
+      var uidF = me().id;
+      var favIds = (db.photoLikes || [])
+        .filter(function (x) { return x.userId === uidF && x.kind === "fav"; })
+        .map(function (x) { return x.photoId; });
+      var outF = [];
+      favIds.forEach(function (idF) {
+        var pF = db.photos.filter(function (p) { return p.id === idF && p.status === 0; })[0];
+        if (!pF) return;
+        try { requireAlbum(pF.albumId, uidF); outF.push(photoView(pF, uidF)); } catch (e) { /* 没权限就不列 */ }
+      });
+      return outF;
+    }
+
+    if (u.path === "/api/stats/storage" && method === "GET") {
+      var uidS = me().id;
+      var minePh = db.photos.filter(function (p) { return p.ownerId === uidS && p.status === 0; });
+      var mineAl = db.albums.filter(function (a) { return a.ownerId === uidS && a.status === 0; });
+      var mineLk = (db.photoLikes || []).filter(function (x) { return x.userId === uidS; });
+      return {
+        usedBytes: minePh.reduce(function (n, p) { return n + (Number(p.sizeBytes) || 0); }, 0),
+        quotaBytes: 1024 * 1024 * 1024,
+        photoCount: minePh.length,
+        albumCount: mineAl.length,
+        likeCount: mineLk.filter(function (x) { return x.kind === "like"; }).length,
+        favCount: mineLk.filter(function (x) { return x.kind === "fav"; }).length
+      };
+    }
+
     if ((m = u.path.match(/^\/api\/photos\/(\d+)\/restore$/)) && method === "POST") {
       var ph2 = needPhoto(Number(m[1]));
       ownPhoto(ph2, me().id);
@@ -857,8 +969,33 @@
       if (ph3.status !== 1) throw err(400, "只有回收站里的照片能彻底删");
       db.photos = db.photos.filter(function (p) { return p.id !== pid2; });
       db.comments = db.comments.filter(function (c) { return c.photoId !== pid2; });
+      db.photoLikes = (db.photoLikes || []).filter(function (x) { return x.photoId !== pid2; });
       save();
       return null;
+    }
+
+    if (u.path === "/api/recycle/restore-all" && method === "POST") {
+      var uidRA = me().id;
+      var mineR = db.photos.filter(function (p) { return p.ownerId === uidRA && p.status === 1; });
+      mineR.forEach(function (p) {
+        p.status = 0;
+        p.deletedAt = null;
+        var aR = db.albums.filter(function (a) { return a.id === p.albumId; })[0];
+        if (aR) { aR.photoCount += 1; touch(aR); }
+      });
+      save();
+      return { restored: mineR.length };
+    }
+
+    if (u.path === "/api/recycle" && method === "DELETE") {
+      var uidCL = me().id;
+      var goneIds = db.photos.filter(function (p) { return p.ownerId === uidCL && p.status === 1; })
+        .map(function (p) { return p.id; });
+      db.photos = db.photos.filter(function (p) { return goneIds.indexOf(p.id) < 0; });
+      db.comments = db.comments.filter(function (c) { return goneIds.indexOf(c.photoId) < 0; });
+      db.photoLikes = (db.photoLikes || []).filter(function (x) { return goneIds.indexOf(x.photoId) < 0; });
+      save();
+      return { purged: goneIds.length };
     }
 
     if (u.path === "/api/recycle" && method === "GET") {
@@ -940,7 +1077,8 @@
     }
 
     if (u.path === "/api/categories" && method === "POST") {
-      me();
+      /* 全站类别只有平台管理员能加 */
+      meAdmin();
       var cname0 = String(body.name || "").trim();
       if (!cname0 || cname0.length > 10) throw err(400, "类别名写 1 到 10 个字");
       if (db.categories.some(function (c) { return c.name === cname0; })) {
@@ -955,9 +1093,9 @@
       return ncat0;
     }
 
-    /* 删类别：人人可删（建也是人人可建）。用着的相册改为未分类，相册本身不动。 */
+    /* 删类别：只有平台管理员能删。用着的相册改为未分类，相册本身不动。 */
     if ((m = u.path.match(/^\/api\/categories\/(\d+)$/)) && method === "DELETE") {
-      me();
+      meAdmin();
       var cidDel = Number(m[1]);
       if (!db.categories.some(function (c) { return c.id === cidDel; })) throw err(404, "类别不存在");
       var moved = 0;
@@ -1047,9 +1185,38 @@
       var tid = Number(m[1]);
       var tu = db.users.filter(function (x) { return x.id === tid; })[0];
       if (!tu) throw err(404, "用户不存在");
+      if (String(tu.email || "").toLowerCase() === PRIMARY_EMAIL) throw err(400, "基础管理员不能被停用");
       if (tu.role === 1) throw err(400, "管理员账号不能被停用");
       if (tu.id === adm.id) throw err(400, "不能改自己的状态");
       tu.status = Number(body.status) === 0 ? 0 : 1;
+      save();
+      return null;
+    }
+
+    if (u.path === "/api/admin/overview" && method === "GET") {
+      meAdmin();
+      return {
+        users: db.users.length,
+        admins: db.users.filter(function (x) { return x.role === 1; }).length,
+        albums: db.albums.filter(function (a) { return a.status === 0; }).length,
+        photos: db.photos.filter(function (p) { return p.status === 0; }).length,
+        trash: db.photos.filter(function (p) { return p.status === 1; }).length,
+        bytes: db.photos.filter(function (p) { return p.status === 0; })
+          .reduce(function (n, p) { return n + (Number(p.sizeBytes) || 0); }, 0),
+        likes: (db.photoLikes || []).filter(function (x) { return x.kind === "like"; }).length,
+        favs: (db.photoLikes || []).filter(function (x) { return x.kind === "fav"; }).length
+      };
+    }
+
+    if ((m = u.path.match(/^\/api\/admin\/users\/(\d+)\/role$/)) && method === "PUT") {
+      var admR = meAdmin();
+      var rid = Number(m[1]);
+      var ru = db.users.filter(function (x) { return x.id === rid; })[0];
+      if (!ru) throw err(404, "用户不存在");
+      if (String(ru.email || "").toLowerCase() === PRIMARY_EMAIL) throw err(400, "基础管理员只有一人，身份不能改");
+      if (ru.id === admR.id) throw err(400, "不能改自己的管理员身份，让另一个管理员来操作");
+      if (ru.status !== 1) throw err(400, "先恢复这个账号，再设管理员");
+      ru.role = (String(body.role) === "admin" || Number(body.role) === 1) ? 1 : 0;
       save();
       return null;
     }

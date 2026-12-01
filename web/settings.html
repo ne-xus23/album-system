@@ -48,6 +48,18 @@
   </div>
 
   <div class="stack">
+    <div class="card" style="margin-bottom:14px">
+      <div class="hd">空间用量<span class="sub">只算你上传且还在的照片</span></div>
+      <div class="bd">
+        <div class="spacebar"><i id="spBar" style="width:0%"></i></div>
+        <div class="spacerow"><span><b id="spUsed">—</b> / 1.0 GB</span><span id="spPct">—</span></div>
+        <div class="spacerow" style="margin-top:8px">
+          <span>照片 <b id="spPhotos">—</b> 张 · 相册 <b id="spAlbums">—</b> 本</span>
+          <span>点赞 <b id="spLikes">—</b> · 收藏 <b id="spFavs">—</b></span>
+        </div>
+      </div>
+    </div>
+
     <div class="two">
       <div class="card">
         <div class="hd">个人资料<span class="sub">别人看到的样子</span></div>
@@ -104,6 +116,21 @@
 (async function () {
   var me = await App.initShell();
   if (!me) return;
+
+  /* 空间用量：读不到就留「—」，不挡别的设置 */
+  try {
+    var sp = await App.get("/api/stats/storage");
+    var pct = Math.min(100, Math.round(sp.usedBytes / sp.quotaBytes * 1000) / 10);
+    var bar = document.getElementById("spBar");
+    bar.style.width = Math.max(pct > 0 ? 2 : 0, pct) + "%";
+    if (pct >= 85) bar.className = "warn";
+    document.getElementById("spUsed").textContent = App.size(sp.usedBytes);
+    document.getElementById("spPct").textContent = pct + "%";
+    document.getElementById("spPhotos").textContent = sp.photoCount;
+    document.getElementById("spAlbums").textContent = sp.albumCount;
+    document.getElementById("spLikes").textContent = sp.likeCount;
+    document.getElementById("spFavs").textContent = sp.favCount;
+  } catch (e) { /* 忽略 */ }
 
   document.getElementById("nick").value = me.nickname;
   document.getElementById("email").value = me.email;

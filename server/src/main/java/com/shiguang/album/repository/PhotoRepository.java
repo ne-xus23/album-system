@@ -41,4 +41,12 @@ public interface PhotoRepository {
     List<Photo> listMemberZone(long albumId);
 
     void approve(long id);
+
+    void rename(long id, String name);
+
+    void moveToAlbum(long id, long albumId);
+
+    List<Photo> listRecycleAll(long ownerId);
+
+    long sumBytesByOwner(long ownerId);
 }

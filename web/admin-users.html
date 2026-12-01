@@ -51,15 +51,24 @@
 <div id="adminBody">
   <div class="pagehead">
     <h1>用户管理</h1>
-    <span class="sub">停用只是把状态改成 0，照片、相册、评论都留着，重新启用就能照常登录</span>
+    <span class="sub">停用只改状态，数据都留着；基础管理员只有一人、不可停用也不可降级，其他人可以随时设为管理员</span>
     <div class="end"><a class="btn btn-sm" href="admin-categories.html"><i class="ic ic-tag ic-s"></i>类别管理</a></div>
   </div>
 
-  <div class="stats" style="margin-bottom:16px">
+  <div class="stats" style="margin-bottom:10px">
     <div class="s accent"><b id="stAll">0</b><span>注册用户</span></div>
     <div class="s"><b id="stOk">0</b><span>状态正常</span></div>
     <div class="s"><b id="stOff">0</b><span>已停用</span></div>
     <div class="s"><b id="stAdmin">0</b><span>管理员</span></div>
+  </div>
+
+  <div class="ovgrid" id="ovGrid">
+    <div class="ovcard"><span>全站相册</span><b id="ovAlbums">—</b></div>
+    <div class="ovcard"><span>全站照片</span><b id="ovPhotos">—</b></div>
+    <div class="ovcard"><span>占用空间</span><b id="ovBytes">—</b></div>
+    <div class="ovcard"><span>回收站</span><b id="ovTrash">—</b></div>
+    <div class="ovcard"><span>点赞</span><b id="ovLikes">—</b></div>
+    <div class="ovcard"><span>收藏</span><b id="ovFavs">—</b></div>
   </div>
 
   <div class="tablecard">
@@ -71,7 +80,7 @@
         <a href="#" data-f="adm">管理员<span class="n" id="nAdm">0</span></a>
       </div>
       <div class="grow"></div>
-      <span class="hint">管理员和自己不能被停用</span>
+      <span class="hint">基础管理员不可停用、不可降级；管理员要先取消身份才能停用</span>
     </div>
     <table>
       <thead><tr>
@@ -80,7 +89,7 @@
         <th style="width:96px">角色</th>
         <th style="width:96px">状态</th>
         <th style="width:140px">注册时间</th>
-        <th style="width:96px">操作</th>
+        <th style="width:150px">操作</th>
       </tr></thead>
       <tbody id="rows">
         <tr><td colspan="6" class="tdtip">正在读…</td></tr>
@@ -166,20 +175,32 @@
 
   function rowHtml(u) {
     var isMe = u.id === me.id;
-    var canToggle = !isMe && !u.admin;
-    var action = canToggle
-      ? '<a href="#" data-toggle="' + u.id + '" data-status="' + u.status + '">' + (u.status === 1 ? "停用" : "启用") + '</a>'
-      : '<span class="hint">' + (isMe ? "是你自己" : "管理员") + '</span>';
+    var ops = [];
+    if (u.primary) {
+      ops.push('<span class="hint">基础管理员</span>');
+    } else if (isMe) {
+      ops.push('<span class="hint">是你自己</span>');
+    } else {
+      ops.push('<a href="#" data-role="' + u.id + '" data-to="' + (u.admin ? 0 : 1) + '">'
+        + (u.admin ? "取消管理员" : "设为管理员") + '</a>');
+      if (!u.admin) {
+        ops.push('<a href="#" data-toggle="' + u.id + '" data-status="' + u.status + '">'
+          + (u.status === 1 ? "停用" : "启用") + '</a>');
+      }
+    }
+    var roleChip = u.primary
+      ? '<span class="chip blue">基础管理员</span>'
+      : (u.admin ? '<span class="chip blue">管理员</span>' : '<span class="chip">普通用户</span>');
     return '<tr>'
       + '<td><div class="mediacell"><span class="avatar" style="width:30px;height:30px;font-size:12px">'
       + App.esc(App.avatarChar(u.nickname)) + '</span>'
       + '<div class="tx"><b>' + App.esc(u.nickname) + (isMe ? '<span class="tag-me">你</span>' : '') + '</b>'
       + '<span>#' + u.id + '</span></div></div></td>'
       + '<td><span class="ellip" title="' + App.esc(u.email) + '">' + App.esc(u.email) + '</span></td>'
-      + '<td>' + (u.admin ? '<span class="chip blue">管理员</span>' : '<span class="chip">普通用户</span>') + '</td>'
+      + '<td>' + roleChip + '</td>'
       + '<td>' + (u.status === 1 ? '<span class="chip ok">正常</span>' : '<span class="chip warn">已停用</span>') + '</td>'
       + '<td><span class="subtle">' + App.esc(App.date(u.createdAt)) + '</span></td>'
-      + '<td><div class="ops">' + action + '</div></td></tr>';
+      + '<td><div class="ops">' + ops.join("") + '</div></td></tr>';
   }
 
   function render() {
@@ -207,6 +228,22 @@
       };
     });
 
+    rows.querySelectorAll("[data-role]").forEach(function (a) {
+      a.onclick = async function (e) {
+        e.preventDefault();
+        var to = Number(a.dataset.to);
+        var msg = to === 1
+          ? "把这个账号设为管理员？他将能进后台，管理全站类别和用户。"
+          : "取消这个账号的管理员身份？他将看不到后台入口。";
+        if (!confirm(msg)) return;
+        try {
+          await App.put("/api/admin/users/" + a.dataset.role + "/role", { role: to === 1 ? "admin" : "user" });
+          App.toast(to === 1 ? "已经是管理员了" : "已取消管理员", true);
+          await load();
+        } catch (err) { App.toast(err.message); }
+      };
+    });
+
     var pager = document.getElementById("pager");
     if (list.length <= size) {
       pager.innerHTML = list.length
@@ -228,6 +265,15 @@
     all = await fetchAll();
     all.sort(function (a, b) { return b.id - a.id; });
     render();
+    try {
+      var ov = await App.get("/api/admin/overview");
+      document.getElementById("ovAlbums").textContent = ov.albums;
+      document.getElementById("ovPhotos").textContent = ov.photos;
+      document.getElementById("ovBytes").textContent = App.size(ov.bytes);
+      document.getElementById("ovTrash").textContent = ov.trash;
+      document.getElementById("ovLikes").textContent = ov.likes;
+      document.getElementById("ovFavs").textContent = ov.favs;
+    } catch (e) { /* 概览读不到不影响主表 */ }
   }
 
   document.querySelectorAll("#filters a").forEach(function (a) {

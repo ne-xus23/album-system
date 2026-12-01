@@ -54,6 +54,10 @@ public final class Reqs {
     public record AlbumCategoryBody(Long id, String name, Integer sortNo) {
     }
 
+    /** 照片编辑：改名、移动相册，两个字段都可以只给一个。 */
+    public record PhotoEditBody(String name, Long albumId) {
+    }
+
     private Reqs() {
     }
 }

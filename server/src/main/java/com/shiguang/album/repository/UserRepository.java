@@ -19,6 +19,8 @@ public interface UserRepository {
 
     void updateStatus(long id, int status);
 
+    void updateRole(long id, int role);
+
     List<User> search(String keyword, int offset, int limit);
 
     int countSearch(String keyword);

@@ -121,3 +121,16 @@ CREATE TABLE IF NOT EXISTS t_album_category (
   UNIQUE KEY uk_album_category (album_id, name),
   CONSTRAINT fk_album_category_album FOREIGN KEY (album_id) REFERENCES t_album (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='相册内类别';
+
+CREATE TABLE IF NOT EXISTS t_photo_like (
+  id         BIGINT      NOT NULL AUTO_INCREMENT,
+  photo_id   BIGINT      NOT NULL,
+  user_id    BIGINT      NOT NULL,
+  kind       VARCHAR(8)  NOT NULL COMMENT 'like 点赞 / fav 收藏',
+  created_at DATETIME    NOT NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_photo_like (photo_id, user_id, kind),
+  KEY idx_photo_like_user (user_id, kind),
+  CONSTRAINT fk_photo_like_photo FOREIGN KEY (photo_id) REFERENCES t_photo (id),
+  CONSTRAINT fk_photo_like_user FOREIGN KEY (user_id) REFERENCES t_user (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='点赞与收藏';

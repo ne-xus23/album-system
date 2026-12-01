@@ -435,8 +435,16 @@ class AlbumSystemIntegrationTest {
                         .content(om.writeValueAsString(Map.of("content", "尝试越权评论"))))
                 .andExpect(status().isForbidden());
 
-        // 爱丽丝通过编辑接口改为公开相册 + 改类别（类别不预置，先自己建一个）
-        MvcResult catRes = mvc.perform(post("/api/categories").session(alice)
+        // 全站大类别只有平台管理员能动：普通用户建 / 删都 403
+        mvc.perform(post("/api/categories").session(alice)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(om.writeValueAsString(Map.of("name", "风景", "sortNo", 1))))
+                .andExpect(status().isForbidden());
+        mvc.perform(delete("/api/categories/{id}", 1).session(alice)).andExpect(status().isForbidden());
+
+        // 管理员建类别，爱丽丝只是把它贴到自己的相册上（这步是相册编辑权，不是类别编辑权）
+        MockHttpSession admin = loginAs("admin@shiguang.local", "admin123");
+        MvcResult catRes = mvc.perform(post("/api/admin/categories").session(admin)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(om.writeValueAsString(Map.of("name", "风景", "sortNo", 1))))
                 .andExpect(status().isOk())
@@ -899,5 +907,106 @@ class AlbumSystemIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(om.writeValueAsString(Map.of("photoId", p1))))
                 .andExpect(status().isOk());
+    }
+
+    // ==================== 第五层：后台与照片工具 ====================
+
+    @Test
+    @DisplayName("L5-管理员可增删、基础管理员受保护；照片改名移动、点赞收藏、回收站批量与空间统计")
+    void adminRolesAndPhotoTools() throws Exception {
+        MockHttpSession admin = loginAs("admin@shiguang.local", "admin123");
+        String bobEmail = uniqueEmail("bob-admin");
+        MockHttpSession bob = registerAndSession(bobEmail, "鲍勃", "123456");
+
+        // 找到鲍勃的 id
+        MvcResult listRes = mvc.perform(get("/api/admin/users").param("keyword", bobEmail).session(admin))
+                .andExpect(status().isOk())
+                .andReturn();
+        long bobId = om.readTree(listRes.getResponse().getContentAsString())
+                .path("data").path("items").get(0).path("id").asLong();
+
+        // 普通用户不能给自己加管理员
+        mvc.perform(put("/api/admin/users/{id}/role", bobId).session(bob)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(om.writeValueAsString(Map.of("role", "admin"))))
+                .andExpect(status().isForbidden());
+
+        // 管理员可以把别人设成管理员，再取消
+        mvc.perform(put("/api/admin/users/{id}/role", bobId).session(admin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(om.writeValueAsString(Map.of("role", "admin"))))
+                .andExpect(status().isOk());
+        // 刚被提升的人立刻能进后台（权限查库，不看登录时的快照）
+        mvc.perform(get("/api/admin/overview").session(bob)).andExpect(status().isOk());
+        // 基础管理员不能动：鲍勃想取消 admin@shiguang.local
+        MvcResult meRes = mvc.perform(get("/api/auth/me").session(admin)).andReturn();
+        long primaryId = om.readTree(meRes.getResponse().getContentAsString()).path("data").path("id").asLong();
+        mvc.perform(put("/api/admin/users/{id}/role", primaryId).session(bob)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(om.writeValueAsString(Map.of("role", "user"))))
+                .andExpect(status().isBadRequest());
+        // 也不能改自己
+        mvc.perform(put("/api/admin/users/{id}/role", bobId).session(bob)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(om.writeValueAsString(Map.of("role", "user"))))
+                .andExpect(status().isBadRequest());
+        mvc.perform(put("/api/admin/users/{id}/role", bobId).session(admin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(om.writeValueAsString(Map.of("role", "user"))))
+                .andExpect(status().isOk());
+        // 基础管理员也不能被停用
+        mvc.perform(put("/api/admin/users/{id}/status", primaryId).session(admin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(om.writeValueAsString(Map.of("status", 0))))
+                .andExpect(status().isBadRequest());
+
+        // 照片改名
+        long albumA = createAlbum(admin, "工具相册A", null, 0);
+        long albumB = createAlbum(admin, "工具相册B", null, 0);
+        long pid = uploadOneJpeg(admin, albumA, "old.jpg");
+        mvc.perform(put("/api/photos/{id}", pid).session(admin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(om.writeValueAsString(Map.of("name", "改过的名字.jpg"))))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/photos/{id}", pid).session(admin))
+                .andExpect(jsonPath("$.data.originalName").value("改过的名字.jpg"));
+
+        // 移到另一本相册：相册 id 变了，B 的张数 +1
+        mvc.perform(put("/api/photos/{id}", pid).session(admin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(om.writeValueAsString(Map.of("albumId", albumB))))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/photos/{id}", pid).session(admin))
+                .andExpect(jsonPath("$.data.albumId").value((int) albumB));
+        mvc.perform(get("/api/albums/{id}", albumB).session(admin))
+                .andExpect(jsonPath("$.data.photoCount").value(1));
+
+        // 点赞 / 收藏 / 取消
+        mvc.perform(post("/api/photos/{id}/toggle", pid).param("kind", "like").session(admin))
+                .andExpect(jsonPath("$.data.on").value(true))
+                .andExpect(jsonPath("$.data.count").value(1));
+        mvc.perform(post("/api/photos/{id}/toggle", pid).param("kind", "fav").session(admin))
+                .andExpect(jsonPath("$.data.on").value(true));
+        mvc.perform(get("/api/photos/{id}/likes", pid).session(admin))
+                .andExpect(jsonPath("$.data.liked").value(true))
+                .andExpect(jsonPath("$.data.faved").value(true));
+        mvc.perform(get("/api/favorites").session(admin))
+                .andExpect(jsonPath("$.data.length()").value(1));
+
+        // 空间统计：至少这张照片的大小
+        mvc.perform(get("/api/stats/storage").session(admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.photoCount").value(1))
+                .andExpect(jsonPath("$.data.favCount").value(1));
+
+        // 回收站：全部恢复 / 清空
+        mvc.perform(delete("/api/photos/{id}", pid).session(admin)).andExpect(status().isOk());
+        mvc.perform(post("/api/recycle/restore-all").session(admin))
+                .andExpect(jsonPath("$.data.restored").value(1));
+        mvc.perform(delete("/api/photos/{id}", pid).session(admin)).andExpect(status().isOk());
+        mvc.perform(delete("/api/recycle").session(admin))
+                .andExpect(jsonPath("$.data.purged").value(1));
+        mvc.perform(get("/api/recycle").session(admin))
+                .andExpect(jsonPath("$.data.total").value(0));
     }
 }

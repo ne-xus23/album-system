@@ -166,6 +166,30 @@ public class JdbcPhotoRepository implements PhotoRepository {
     }
 
     @Override
+    public void rename(long id, String name) {
+        jdbc.update("UPDATE t_photo SET original_name = ? WHERE id = ?", name, id);
+    }
+
+    @Override
+    public void moveToAlbum(long id, long albumId) {
+        jdbc.update("UPDATE t_photo SET album_id = ?, album_category_id = NULL WHERE id = ?", albumId, id);
+    }
+
+    @Override
+    public List<Photo> listRecycleAll(long ownerId) {
+        return jdbc.query("SELECT * FROM t_photo WHERE owner_id = ? AND status = 1 ORDER BY deleted_at DESC, id DESC",
+                MAPPER, ownerId);
+    }
+
+    @Override
+    public long sumBytesByOwner(long ownerId) {
+        Long n = jdbc.queryForObject(
+                "SELECT COALESCE(SUM(size_bytes), 0) FROM t_photo WHERE owner_id = ? AND status = 0",
+                Long.class, ownerId);
+        return n == null ? 0 : n;
+    }
+
+    @Override
     public Optional<Photo> findFirstInAlbum(long albumId) {
         List<Photo> list = jdbc.query(
                 "SELECT * FROM t_photo WHERE album_id = ? AND status = 0 AND zone = 0 ORDER BY created_at, id LIMIT 1",

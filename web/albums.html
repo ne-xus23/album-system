@@ -31,7 +31,7 @@
     <input type="text" id="q" placeholder="搜索相册名">
     <kbd>Ctrl K</kbd>
   </div>
-  <div class="tb-acts"><button class="btn btn-sm" id="joinBtn"><i class="ic ic-mail ic-s"></i>添加邀请码</button><a class="btn btn-primary btn-sm" href="upload.html"><i class="ic ic-plus"></i>上传</a><a class="avatar" href="settings.html">我</a></div>
+  <div class="tb-acts"><button class="btn btn-sm" id="joinBtn"><i class="ic ic-mail ic-s"></i>添加邀请码</button><a class="btn btn-sm" href="favorites.html"><i class="ic ic-share ic-s"></i>我收藏的</a><a class="btn btn-primary btn-sm" href="upload.html"><i class="ic ic-plus"></i>上传</a><a class="avatar" href="settings.html">我</a></div>
 </header>
 <main class="page">
 <div class="pagehead">
@@ -52,22 +52,18 @@
   <div class="s"><b id="stRecycle">0</b><span>张在回收站</span></div>
 </div>
 
-<div class="toolbar" style="margin-top:16px">
-  <div class="filterbar" id="filterbar">
-    <div class="scope" id="scope">
-      <a class="on" href="#" data-scope="all">全部<span class="n" id="nAll">0</span></a>
-      <a href="#" data-scope="none">未分类<span class="n" id="nNone">0</span></a>
+<div class="albumlayout">
+  <nav class="catrail" id="catRail" aria-label="全站类别"></nav>
+  <div class="albummain">
+    <div class="toolbar">
+      <div class="railnow" id="railNow">全部相册</div>
+      <div class="grow"></div>
+      <button class="btn" id="newBtn"><i class="ic ic-plus"></i>新建相册</button>
     </div>
-    <span class="vline"></span>
-    <div class="pills" id="pills"></div>
+    <div class="grid g4" id="grid"></div>
+    <div class="pager" id="pager" style="display:none"></div>
   </div>
-  <div class="grow"></div>
-  <button class="btn" id="newBtn"><i class="ic ic-plus"></i>新建相册</button>
 </div>
-
-<div class="grid g4" id="grid"></div>
-
-<div class="pager" id="pager" style="display:none"></div>
 </main>
 <footer class="footer">
   <span>拾光相册 · 电子相册系统</span>
@@ -81,8 +77,8 @@
   <div class="card" style="width:360px;padding:20px;background:#fff">
     <div style="font-size:15px;font-weight:600;margin-bottom:14px">新建相册</div>
     <div class="field"><label>相册名</label><input class="input" id="mName" placeholder="比如：樱花开了" maxlength="30"></div>
-    <div class="field"><label>类别</label><select class="input" id="mCat"><option value="">不分类</option></select>
-      <div class="mini-tip">类别由你自己定，没有合适的就点下面「新建类别」</div></div>
+    <div class="field"><label>大类别</label><select class="input" id="mCat"><option value="">不分类</option></select>
+      <div class="mini-tip" id="catTip">全站类别由管理员维护，先挑一个用；要细分请进相册建「相册内类别」</div></div>
     <div class="field"><label>谁能看</label>
       <div class="radiorow" id="mVis">
         <label><input type="radio" name="vis" value="0" checked> 私密，只有我能看</label>
@@ -122,9 +118,9 @@
 </div>
 
 <div id="catModal" style="display:none;position:fixed;inset:0;background:rgba(16,28,48,.38);z-index:81;align-items:center;justify-content:center">
-  <div class="card" style="width:330px;padding:20px;background:#fff">
-    <div style="font-size:15px;font-weight:600;margin-bottom:4px">新建类别</div>
-    <div style="font-size:12px;color:var(--muted);margin-bottom:14px">给相册分组用，最多 10 个字</div>
+  <div class="card" style="width:340px;padding:20px;background:#fff">
+    <div style="font-size:15px;font-weight:600;margin-bottom:4px">新建全站类别</div>
+    <div style="font-size:12px;color:var(--muted);margin-bottom:14px">只有管理员能加，最多 10 个字，全站共用</div>
     <div class="field"><label>类别名</label><input class="input" id="cName" placeholder="比如：美食、演出、毕业" maxlength="10"></div>
     <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:6px">
       <button class="btn btn-sm" id="cCancel">取消</button>
@@ -138,7 +134,7 @@
     <div class="modalhd"><b id="pickTitle">换类别</b><span>只改分组，照片和评论都不动</span></div>
     <div class="picklist" id="pickList"></div>
     <div class="modalfoot">
-      <a class="linkish" href="#" id="pickNew"><i class="ic ic-plus ic-s"></i>新建类别</a>
+      <span class="hint" id="pickHint">全站类别由管理员维护</span>
       <button class="btn btn-sm" id="pickCancel">取消</button>
     </div>
   </div>
@@ -150,6 +146,8 @@
 (async function () {
   var me = await App.initShell();
   if (!me) return;
+
+  var isAdmin = !!me.admin;
 
   /* 页脚那句存哪儿，跟着当前跑法走，别在单机版上吹云端 */
   var note = document.getElementById("storeNote");
@@ -269,16 +267,17 @@
 
   function render() {
     if (view === "joined") {
-      document.getElementById("filterbar").style.display = "none";
+      document.getElementById("catRail").style.display = "none";
       renderGrid(joined, '还没有凭邀请码加入的相册。点右上角「添加邀请码」，输入朋友发来的 6 位码。', false, false);
       document.getElementById("summary").textContent = "参与的相册 " + joined.length + " 本";
       document.getElementById("stAlbums").textContent = joined.length;
       document.getElementById("stPhotos").textContent = joined.reduce(function (s, a) { return s + a.photoCount; }, 0);
       document.getElementById("stCats").textContent = albums.length;
+      document.getElementById("railNow").textContent = "我参与的";
       return;
     }
 
-    document.getElementById("filterbar").style.display = "";
+    document.getElementById("catRail").style.display = "";
     var list = filter === "none"
       ? albums.filter(isUncat)
       : (filter ? albums.filter(function (a) { return String(a.categoryId) === filter; }) : albums);
@@ -293,6 +292,10 @@
     document.getElementById("stPhotos").textContent = photos;
     document.getElementById("summary").textContent = albums.length + " 个相册 · " + photos + " 张照片"
       + (joined.length ? " · 还参与了 " + joined.length + " 本" : "");
+
+    var cur = cats.filter(function (c) { return String(c.id) === filter; })[0];
+    document.getElementById("railNow").textContent =
+      filter === "none" ? "未分类" : (cur ? "大类别 · " + cur.name : "全部相册");
   }
 
   function copyText(text) {
@@ -304,28 +307,48 @@
     }
   }
 
-  function renderPills() {
-    var box = document.getElementById("pills");
+  /* 左侧竖排大类别：比顶部小胶囊更大、更沉，一眼能看出这是全站分类 */
+  var CAT_ICONS = ["ic-tag", "ic-photo", "ic-grid", "ic-shield", "ic-mail"];
+
+  function renderRail() {
+    var box = document.getElementById("catRail");
+    if (!box) return;
     var html = "";
-    cats.forEach(function (c) {
+
+    html += '<a class="cattile' + (filter === "" ? " on" : "") + '" href="#" data-scope="all">'
+      + '<span class="cico"><i class="ic ic-grid ic-l"></i></span>'
+      + '<b>全部</b><span class="cn">' + albums.length + '</span></a>';
+
+    html += '<a class="cattile' + (filter === "none" ? " on" : "") + '" href="#" data-scope="none">'
+      + '<span class="cico"><i class="ic ic-photo ic-l"></i></span>'
+      + '<b>未分类</b><span class="cn">' + albums.filter(isUncat).length + '</span></a>';
+
+    html += '<div class="catdiv"><span>全站大类别</span></div>';
+
+    cats.forEach(function (c, i) {
       var n = albums.filter(function (a) { return String(a.categoryId) === String(c.id); }).length;
-      html += '<a class="' + (filter === String(c.id) ? "on" : "") + '" href="#" data-cat="' + c.id + '">'
-        + App.esc(c.name) + '<span class="n">' + n + '</span>'
-        + '<span class="pill-del" data-del-cat="' + c.id + '" role="button" tabindex="0" aria-label="删除类别" title="删除类别">×</span></a>';
+      html += '<a class="cattile' + (filter === String(c.id) ? " on" : "") + '" href="#" data-cat="' + c.id + '">'
+        + '<span class="cico"><i class="ic ' + CAT_ICONS[i % CAT_ICONS.length] + ' ic-l"></i></span>'
+        + '<b>' + App.esc(c.name) + '</b><span class="cn">' + n + '</span>'
+        + (isAdmin ? '<span class="cx" data-del-cat="' + c.id + '" role="button" tabindex="0" title="删除这个全站类别">×</span>' : '')
+        + '</a>';
     });
-    html += '<a class="pill-add" href="#" id="pillAdd"><i class="ic ic-plus ic-s"></i>类别</a>';
+
+    if (isAdmin) {
+      html += '<a class="cattile add" href="#" id="railAdd">'
+        + '<span class="cico"><i class="ic ic-plus ic-l"></i></span><b>新建类别</b></a>';
+      html += '<a class="catmanage" href="admin-categories.html">管理全站类别 →</a>';
+    } else {
+      html += '<div class="catreadonly">全站类别只有管理员能增删，你可以在相册内建自己的小类别</div>';
+    }
+
     box.innerHTML = html;
 
-    /* 「全部 / 未分类」是看全部还是看没归类的，不是类别本身，所以单独一组 */
-    document.getElementById("nAll").textContent = albums.length;
-    document.getElementById("nNone").textContent = albums.filter(isUncat).length;
-    document.querySelectorAll("#scope a").forEach(function (a) {
-      var want = a.dataset.scope === "none" ? "none" : "";
-      a.className = filter === want ? "on" : "";
+    box.querySelectorAll("[data-scope]").forEach(function (a) {
       a.onclick = function (e) {
         e.preventDefault();
-        filter = want;
-        renderPills();
+        filter = a.dataset.scope === "none" ? "none" : "";
+        renderRail();
         render();
       };
     });
@@ -334,10 +357,11 @@
       a.onclick = function (e) {
         e.preventDefault();
         filter = a.dataset.cat;
-        renderPills();
+        renderRail();
         render();
       };
     });
+
     box.querySelectorAll("[data-del-cat]").forEach(function (x) {
       function delCat(e) {
         e.preventDefault();
@@ -345,7 +369,7 @@
         var id = x.dataset.delCat;
         var cat = cats.filter(function (k) { return String(k.id) === id; })[0];
         var n = albums.filter(function (a) { return String(a.categoryId) === id; }).length;
-        var msg = "删除类别「" + (cat ? cat.name : "") + "」？";
+        var msg = "删除全站类别「" + (cat ? cat.name : "") + "」？";
         if (n > 0) msg += "\n这 " + n + " 本相册会变成未分类，照片和评论都不受影响。";
         if (!confirm(msg)) return;
         Promise.resolve()
@@ -366,10 +390,10 @@
         if (e.key === "Enter" || e.key === " ") delCat(e);
       };
     });
-    document.getElementById("pillAdd").onclick = function (e) {
-      e.preventDefault();
-      openCatModal();
-    };
+
+    var add = document.getElementById("railAdd");
+    if (add) add.onclick = function (e) { e.preventDefault(); openCatModal(); };
+
     document.getElementById("stCats").textContent = cats.length;
   }
 
@@ -408,7 +432,6 @@
           await load();
           App.toast("邀请码也生成好了，点相册卡片上的码就能复制", true);
         } catch (e) {
-          /* 生成失败不影响建相册，但要说一声，不然卡片上「还没有邀请码」不知为什么 */
           App.toast("邀请码没生成上，进相册里点「邀请码」再试一次");
         }
       }
@@ -437,7 +460,7 @@
     document.querySelectorAll("#viewTabs a").forEach(function (a) {
       a.className = a.dataset.view === view ? "on" : "";
     });
-    renderPills();
+    renderRail();
     render();
   }
 
@@ -499,18 +522,26 @@
     if (e.key === "Enter") { e.preventDefault(); document.getElementById("jOk").click(); }
   });
 
-  /* 相册弹窗里的类别下拉：现有类别 + 一个「新建类别」入口 */
+  /* 相册弹窗里的类别下拉：现有全站类别；只有管理员能在这里顺手新建 */
   function fillCatSelect(pick) {
     var sel = document.getElementById("mCat");
     sel.innerHTML = '<option value="">不分类</option>'
       + cats.map(function (c) { return '<option value="' + c.id + '">' + App.esc(c.name) + '</option>'; }).join("")
-      + '<option value="__new">＋ 新建类别…</option>';
+      + (isAdmin ? '<option value="__new">＋ 新建全站类别…</option>' : '');
     sel.value = pick ? String(pick) : "";
+    var tip = document.getElementById("catTip");
+    if (tip) {
+      tip.textContent = isAdmin
+        ? "你是管理员，可以顺手新建全站类别；相册内的细分请进相册再加"
+        : "全站类别由管理员维护，你只能选；要细分请进相册建「相册内类别」";
+    }
   }
 
-  var catPickAfter = null;
-
   function openCatModal() {
+    if (!isAdmin) {
+      App.toast("全站类别只有管理员能加，进相册可以建自己的小类别");
+      return;
+    }
     document.getElementById("catModal").style.display = "flex";
     document.getElementById("cName").value = "";
     document.getElementById("cName").focus();
@@ -529,6 +560,9 @@
     if (!a) return;
     pickAlbum = a;
     document.getElementById("pickTitle").textContent = "「" + a.name + "」放到";
+    document.getElementById("pickHint").textContent = isAdmin
+      ? "类别不够用？去「管理全站类别」加一个"
+      : "全站类别由管理员维护，这里只能选";
     renderPickList();
     document.getElementById("pickModal").style.display = "flex";
   }
@@ -574,26 +608,20 @@
   document.getElementById("pickModal").onclick = function (e) {
     if (e.target.id === "pickModal") closePick();
   };
-  document.getElementById("pickNew").onclick = function (e) {
-    e.preventDefault();
-    document.getElementById("pickModal").style.display = "none";
-    pendingCatFor = pickAlbum ? pickAlbum.id : null;
-    openCatModal();
-  };
 
   var pendingCatFor = null;
 
   document.getElementById("cOk").onclick = async function () {
+    if (!isAdmin) { App.toast("全站类别只有管理员能加"); return; }
     var name = document.getElementById("cName").value.trim();
     if (!name) { App.toast("类别名不能空着"); return; }
     try {
-      var c = await App.post("/api/categories", { name: name, sortNo: 0 });
+      var c = await App.post("/api/admin/categories", { name: name, sortNo: 0 });
       cats = await App.get("/api/categories");
       cats.sort(function (a, b) { return (a.sortNo - b.sortNo) || (a.id - b.id); });
       document.getElementById("catModal").style.display = "none";
-      catPickAfter = c.id;
       fillCatSelect(c.id);
-      renderPills();
+      renderRail();
 
       /* 从「换类别」里点进来的：建完直接把这本相册放进去，省一步 */
       if (pendingCatFor) {

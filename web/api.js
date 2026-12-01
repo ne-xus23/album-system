@@ -47,12 +47,19 @@
   /** 用到时才去加载数据层，另一套不会被下载。 */
   App._layer = null;
 
-  function loadScript(src, errMsg) {
+  function loadScript(src, errMsg, retried) {
     return new Promise(function (resolve, reject) {
       var s = document.createElement("script");
-      s.src = src;
+      /* 首次带 sharecode 访问时 cookie 可能还没落地，静态资源会 403。
+         直接把当前地址里的 sharecode 带上，再配一次时间戳重试，就不靠运气了。 */
+      var qs = location.search || "";
+      var sep = src.indexOf("?") < 0 ? "?" : "&";
+      s.src = src + (qs ? sep + qs.slice(1) : "") + (retried ? "&_r=" + Date.now() : "");
       s.onload = function () { resolve(); };
-      s.onerror = function () { reject(new Error(errMsg)); };
+      s.onerror = function () {
+        if (retried) { reject(new Error(errMsg)); return; }
+        resolve(loadScript(src, errMsg, true));
+      };
       document.head.appendChild(s);
     });
   }
@@ -64,10 +71,28 @@
   }
 
   function ensureCloud() {
-    if (window.Cloud) return window.Cloud.ready();
+    if (window.Cloud) {
+      try { sessionStorage.removeItem("sg.cloudReload"); } catch (e) { /* 忽略 */ }
+      return window.Cloud.ready();
+    }
     if (!App._layer) {
       App._layer = loadScript("cloud.js", "云端数据层没加载上，刷新试试")
-        .then(function () { return window.Cloud.ready(); });
+        .then(function () {
+          try { sessionStorage.removeItem("sg.cloudReload"); } catch (e) { /* 忽略 */ }
+          return window.Cloud.ready();
+        })
+        .catch(function (e) {
+          /* 还是拿不到，就自动整页刷一次（只刷一次，避免死循环） */
+          var flag = null;
+          try { flag = sessionStorage.getItem("sg.cloudReload"); } catch (err) { /* 忽略 */ }
+          if (flag !== "1") {
+            try { sessionStorage.setItem("sg.cloudReload", "1"); } catch (err) { /* 忽略 */ }
+            location.reload();
+            return new Promise(function () { /* 页面正在刷新，挂住即可 */ });
+          }
+          App._layer = null;
+          throw e;
+        });
     }
     return App._layer;
   }

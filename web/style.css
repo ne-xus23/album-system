@@ -1179,3 +1179,197 @@ h3 .rolechip { margin-left: 6px; font-weight: 500; }
 .permnote .ic { color: var(--accent); flex: none; margin-top: 2px; }
 .permnote b { font-size: 12.5px; }
 .permnote p { font-size: 11.5px; color: var(--muted); line-height: 1.8; margin-top: 2px; }
+
+/* ---------- 全站大类别：左侧竖排大图标 ----------
+   刻意和小类别区分：小类别是相册里的深色横条，这里是站级导航，块更大、有图标和计数。 */
+.albumlayout {
+  display: grid;
+  grid-template-columns: 132px minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+  margin-top: 16px;
+}
+.catrail {
+  position: sticky;
+  top: 76px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.cattile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 13px 8px 11px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  text-decoration: none;
+  color: var(--ink-2);
+  transition: border-color .14s, background .14s, transform .14s;
+}
+.cattile:hover { border-color: var(--accent-m); transform: translateY(-1px); }
+.cattile .cico {
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface-3);
+  color: var(--ink-2);
+  transition: background .14s, color .14s;
+}
+.cattile b {
+  font-size: 12.5px;
+  font-weight: 500;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cattile .cn { font-size: 11px; color: var(--faint); font-variant-numeric: tabular-nums; }
+.cattile.on { border-color: var(--accent); background: var(--accent-l); }
+.cattile.on .cico { background: var(--accent); color: #fff; }
+.cattile.on b { color: var(--accent-d); font-weight: 600; }
+.cattile.on .cn { color: var(--accent); }
+.cattile .cx {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  line-height: 1;
+  color: var(--faint);
+  background: var(--surface-3);
+}
+.cattile:hover .cx { display: flex; }
+.cattile .cx:hover { background: var(--bad-l); color: var(--bad); }
+.catdiv {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0 0;
+  font-size: 10.5px;
+  letter-spacing: .08em;
+  color: var(--faint);
+  white-space: nowrap;
+}
+.catdiv::before, .catdiv::after { content: ""; height: 1px; background: var(--line); flex: 1; }
+.cattile.add .cico { background: transparent; border: 1px dashed var(--line-2); color: var(--muted); }
+.cattile.add:hover .cico { border-color: var(--accent-m); color: var(--accent); }
+.catmanage { font-size: 11.5px; color: var(--muted); text-decoration: none; padding: 2px 4px; }
+.catmanage:hover { color: var(--accent); }
+.catreadonly {
+  font-size: 11px;
+  line-height: 1.55;
+  color: var(--faint);
+  padding: 8px 9px;
+  border: 1px dashed var(--line);
+  border-radius: var(--r);
+  background: var(--surface-2);
+}
+.railnow { font-size: 12.5px; color: var(--muted); }
+
+@media (max-width: 920px) {
+  .albumlayout { grid-template-columns: 1fr; gap: 12px; }
+  .catrail {
+    position: static;
+    flex-direction: row;
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
+  .cattile { min-width: 92px; flex: 0 0 auto; }
+  .catdiv, .catreadonly, .catmanage { display: none; }
+}
+
+/* ---------- 后台数据概览 ---------- */
+.ovgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.ovcard {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  padding: 12px 14px;
+}
+.ovcard span { display: block; font-size: 11.5px; color: var(--muted); margin-bottom: 4px; }
+.ovcard b { font-size: 20px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+
+/* ---------- 我收藏的照片 ---------- */
+.favgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 14px;
+}
+.favcard {
+  display: block;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  overflow: hidden;
+  text-decoration: none;
+  color: var(--ink);
+  transition: border-color .14s, transform .14s;
+}
+.favcard:hover { border-color: var(--accent-m); transform: translateY(-2px); }
+.favcard .fcimg { width: 100%; height: 150px; object-fit: cover; display: block; background: var(--surface-3); }
+.favcard .fcbody { padding: 9px 11px 11px; }
+.favcard .fcbody b { display: block; font-size: 12.5px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.favcard .fcbody span { font-size: 11px; color: var(--faint); }
+
+/* ---------- 大图灯箱 ---------- */
+.lb {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  background: rgba(8, 14, 24, .94);
+  display: flex;
+  flex-direction: column;
+}
+.lb-top { display: flex; align-items: center; gap: 10px; padding: 14px 18px; color: #fff; }
+.lb-top b { font-size: 13.5px; font-weight: 500; }
+.lb-top .lb-count { font-size: 12px; opacity: .65; font-variant-numeric: tabular-nums; }
+.lb-stage { flex: 1; display: flex; align-items: center; justify-content: center; overflow: hidden; padding: 0 12px; }
+.lb-stage img {
+  max-width: 92vw;
+  max-height: 72vh;
+  transition: transform .18s ease;
+  will-change: transform;
+  user-select: none;
+}
+.lb-bar { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 16px; flex-wrap: wrap; }
+.lb-btn {
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, .22);
+  background: rgba(255, 255, 255, .08);
+  color: #fff;
+  font-size: 12.5px;
+  font-family: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.lb-btn:hover { background: rgba(255, 255, 255, .16); }
+.lb-btn.on { background: #fff; color: #0F1A2C; border-color: #fff; }
+.lb-close { margin-left: auto; }
+
+/* ---------- 空间用量 ---------- */
+.spacebar { height: 8px; border-radius: 999px; background: var(--surface-3); overflow: hidden; margin: 8px 0 6px; }
+.spacebar i { display: block; height: 100%; background: var(--accent); border-radius: 999px; }
+.spacebar i.warn { background: var(--warn); }
+.spacerow { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
+.spacerow b { color: var(--ink); font-weight: 500; }

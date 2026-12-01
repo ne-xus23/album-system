@@ -37,6 +37,10 @@
 <div class="pagehead">
   <h1>回收站</h1>
   <span class="sub">删掉的照片先放这儿，想清楚了再彻底删</span>
+  <div class="end" style="display:flex;gap:8px">
+    <button class="btn btn-sm" id="restoreAll">全部恢复</button>
+    <button class="btn btn-sm btn-danger" id="clearAll">清空回收站</button>
+  </div>
 </div>
 
 <div class="note" style="margin-bottom:14px">
@@ -143,6 +147,25 @@
     var r = await App.get("/api/recycle?page=" + page + "&size=" + size);
     render(r);
   }
+
+  document.getElementById("restoreAll").onclick = async function () {
+    if (!confirm("把回收站里的照片全部恢复？它们会回到各自的相册。")) return;
+    try {
+      var r = await App.post("/api/recycle/restore-all", {});
+      App.toast("恢复了 " + r.restored + " 张", true);
+      await load();
+    } catch (e) { App.toast(e.message); }
+  };
+
+  document.getElementById("clearAll").onclick = async function () {
+    if (!confirm("清空回收站？里面的照片和文件会一起删掉，找不回来。")) return;
+    if (!confirm("再确认一次：真的全部彻底删除？")) return;
+    try {
+      var r = await App.del("/api/recycle");
+      App.toast("清掉了 " + r.purged + " 张", true);
+      await load();
+    } catch (e) { App.toast(e.message); }
+  };
 
   try { await load(); }
   catch (e) { App.fail(document.getElementById("rows"), e); }

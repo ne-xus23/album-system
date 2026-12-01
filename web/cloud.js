@@ -15,6 +15,8 @@
 
   var CFG = window.SHIGUANG_CLOUD || {};
   var SESSION_KEY = "shiguang.session.v2";
+  /* 基础管理员：初始化数据里的那个账号，全站只有一个，不能被停用或取消 */
+  var PRIMARY_EMAIL = "admin@shiguang.local";
   var cloud = null;
   var booting = null;
 
@@ -109,7 +111,8 @@
     if (!u) return null;
     return {
       id: Number(u.id), email: u.email, nickname: u.nickname,
-      role: u.role, admin: u.role === 1, status: u.status, createdAt: fmt(u.created_at)
+      role: u.role, admin: u.role === 1, status: u.status, createdAt: fmt(u.created_at),
+      primary: String(u.email || "").toLowerCase() === PRIMARY_EMAIL
     };
   }
 
@@ -793,6 +796,46 @@
         return photoView(ph, me6.id, gotPh.album, pc);
       }
 
+      /* 改名 / 移动到自己的另一本相册 */
+      if (method === "PUT") {
+        if (Number(ph.status) !== 0) throw err(400, "回收站里的照片先恢复再改");
+        var gotE = await requireAlbum(me6.id, ph.album_id);
+        var canE = perms(gotE.role, gotE.album);
+        var ownE = Number(ph.owner_id) === Number(me6.id);
+
+        if (body.name != null) {
+          if (!ownE && !canE.editAlbum) throw err(403, "只能给自己的照片改名");
+          var nmE = String(body.name).trim();
+          if (!nmE) throw err(400, "名字不能空着");
+          if (nmE.length > 60) throw err(400, "名字最多 60 个字");
+          await rows(D.from("sg_photos").update({ original_name: nmE }).eq("id", pid).select());
+        }
+
+        if (body.albumId != null) {
+          if (Number(ph.zone) === 1) throw err(400, "成员区的照片要先审核进相册才能移动");
+          if (!canE.editAlbum) throw err(403, "只有一作和管理员能移动照片");
+          var toId = Number(body.albumId);
+          if (toId !== Number(ph.album_id)) {
+            var toAlb = await one(D.from("sg_albums").select("*").eq("id", toId));
+            if (!toAlb || Number(toAlb.status) !== 0) throw err(404, "目标相册不存在");
+            if (Number(toAlb.owner_id) !== Number(me6.id)) throw err(403, "只能挪到自己的相册里");
+            await rows(D.from("sg_photos").update({ album_id: toId, album_category_id: null }).eq("id", pid).select());
+            var fromId = Number(ph.album_id);
+            var fromAlb = gotE.album;
+            var patchF = { updated_at: nowIso() };
+            if (fromAlb.cover_photo_id != null && Number(fromAlb.cover_photo_id) === pid) {
+              var restF = await rows(D.from("sg_photos").select("id").eq("album_id", fromId).eq("status", 0).eq("zone", 0).order("created_at", { ascending: false }).limit(1));
+              patchF.cover_photo_id = restF.length ? Number(restF[0].id) : null;
+            }
+            await rows(D.from("sg_albums").update(patchF).eq("id", fromId).select());
+            var patchT = { updated_at: nowIso() };
+            if (toAlb.cover_photo_id == null) patchT.cover_photo_id = pid;
+            await rows(D.from("sg_albums").update(patchT).eq("id", toId).select());
+          }
+        }
+        return null;
+      }
+
       if (method === "DELETE") {
         if (ph.status !== 0) throw err(400, "这张照片已经在回收站了");
         var gotD = await requireAlbum(me6.id, ph.album_id);
@@ -805,6 +848,7 @@
             throw err(403, "成员区的照片只能删自己传的");
           }
           await rows(D.from("sg_comments").delete().eq("photo_id", pid).select());
+          await rows(D.from("sg_photo_like").delete().eq("photo_id", pid).select());
           await rows(D.from("sg_photos").delete().eq("id", pid).select());
           if (gotD.album.cover_photo_id != null && Number(gotD.album.cover_photo_id) === pid) {
             await rows(D.from("sg_albums").update({ cover_photo_id: null }).eq("id", gotD.album.id).select());
@@ -847,8 +891,105 @@
       if (Number(ph3.owner_id) !== Number(me8.id)) throw err(403, "这不是你的照片");
       if (ph3.status !== 1) throw err(400, "只有回收站里的照片能彻底删");
       await rows(D.from("sg_comments").delete().eq("photo_id", ph3.id).select());
+      await rows(D.from("sg_photo_like").delete().eq("photo_id", ph3.id).select());
       await rows(D.from("sg_photos").delete().eq("id", ph3.id).select());
       return null;
+    }
+
+    /* ---- 点赞 / 收藏 ---- */
+    if ((m = u.path.match(/^\/api\/photos\/(\d+)\/toggle$/)) && method === "POST") {
+      var meL = await currentUser();
+      var lpid = Number(m[1]);
+      var phL = await one(D.from("sg_photos").select("*").eq("id", lpid));
+      if (!phL || Number(phL.status) !== 0) throw err(404, "照片不存在");
+      await requireAlbum(meL.id, phL.album_id);
+      var kindL = u.q.kind === "fav" ? "fav" : "like";
+      var exL = await one(D.from("sg_photo_like").select("id").eq("photo_id", lpid).eq("user_id", meL.id).eq("kind", kindL));
+      if (exL) {
+        await rows(D.from("sg_photo_like").delete().eq("id", exL.id).select());
+      } else {
+        await rows(D.from("sg_photo_like").insert({ photo_id: lpid, user_id: meL.id, kind: kindL }).select());
+      }
+      var allL = await rows(D.from("sg_photo_like").select("id").eq("photo_id", lpid).eq("kind", kindL));
+      return { on: !exL, count: allL.length };
+    }
+
+    if ((m = u.path.match(/^\/api\/photos\/(\d+)\/likes$/)) && method === "GET") {
+      var meK = await currentUser();
+      var kpid = Number(m[1]);
+      var phK = await one(D.from("sg_photos").select("id,album_id,status").eq("id", kpid));
+      if (!phK || Number(phK.status) !== 0) throw err(404, "照片不存在");
+      await requireAlbum(meK.id, phK.album_id);
+      var lk = await rows(D.from("sg_photo_like").select("user_id,kind").eq("photo_id", kpid));
+      var mineK = function (k) {
+        return lk.some(function (x) { return x.kind === k && Number(x.user_id) === Number(meK.id); });
+      };
+      return {
+        likeCount: lk.filter(function (x) { return x.kind === "like"; }).length,
+        favCount: lk.filter(function (x) { return x.kind === "fav"; }).length,
+        liked: mineK("like"), faved: mineK("fav")
+      };
+    }
+
+    if (u.path === "/api/favorites" && method === "GET") {
+      var meF = await currentUser();
+      var favRows = await rows(D.from("sg_photo_like").select("photo_id").eq("user_id", meF.id).eq("kind", "fav"));
+      if (!favRows.length) return [];
+      var fids = favRows.map(function (x) { return Number(x.photo_id); });
+      var fph = await rows(D.from("sg_photos").select("*").in("id", fids).eq("status", 0));
+      var fAlbIds = fph.map(function (p) { return Number(p.album_id); });
+      var fAlbs = fAlbIds.length ? await rows(D.from("sg_albums").select("*").in("id", fAlbIds)) : [];
+      var fMap = {};
+      fAlbs.forEach(function (a) { fMap[a.id] = a; });
+      var out = [];
+      for (var fi = 0; fi < fph.length; fi++) {
+        var fp = fph[fi];
+        var fal = fMap[fp.album_id];
+        if (!fal || Number(fal.status) !== 0) continue;
+        try {
+          await requireAlbum(meF.id, fp.album_id);
+          out.push(photoView(fp, meF.id, fal, null));
+        } catch (e) { /* 没权限看的就不列 */ }
+      }
+      return out;
+    }
+
+    if (u.path === "/api/stats/storage" && method === "GET") {
+      var meS = await currentUser();
+      var mineP = await rows(D.from("sg_photos").select("id,size_bytes,status,album_id").eq("owner_id", meS.id));
+      var mineA = await rows(D.from("sg_albums").select("id,status").eq("owner_id", meS.id).eq("status", 0));
+      var mineL = await rows(D.from("sg_photo_like").select("kind").eq("user_id", meS.id));
+      return {
+        usedBytes: mineP.filter(function (p) { return Number(p.status) === 0; })
+          .reduce(function (s, p) { return s + (Number(p.size_bytes) || 0); }, 0),
+        quotaBytes: 1024 * 1024 * 1024,
+        photoCount: mineP.filter(function (p) { return Number(p.status) === 0; }).length,
+        albumCount: mineA.length,
+        likeCount: mineL.filter(function (x) { return x.kind === "like"; }).length,
+        favCount: mineL.filter(function (x) { return x.kind === "fav"; }).length
+      };
+    }
+
+    /* ---- 回收站批量 ---- */
+    if (u.path === "/api/recycle/restore-all" && method === "POST") {
+      var meRA = await currentUser();
+      var rl2 = await rows(D.from("sg_photos").select("id,album_id").eq("owner_id", meRA.id).eq("status", 1));
+      for (var ri = 0; ri < rl2.length; ri++) {
+        await rows(D.from("sg_photos").update({ status: 0, deleted_at: null }).eq("id", rl2[ri].id).select());
+        await rows(D.from("sg_albums").update({ updated_at: nowIso() }).eq("id", rl2[ri].album_id).select());
+      }
+      return { restored: rl2.length };
+    }
+
+    if (u.path === "/api/recycle" && method === "DELETE") {
+      var meCL = await currentUser();
+      var cl2 = await rows(D.from("sg_photos").select("id").eq("owner_id", meCL.id).eq("status", 1));
+      for (var ci = 0; ci < cl2.length; ci++) {
+        await rows(D.from("sg_comments").delete().eq("photo_id", cl2[ci].id).select());
+        await rows(D.from("sg_photo_like").delete().eq("photo_id", cl2[ci].id).select());
+        await rows(D.from("sg_photos").delete().eq("id", cl2[ci].id).select());
+      }
+      return { purged: cl2.length };
     }
 
     if (u.path === "/api/recycle" && method === "GET") {
@@ -940,7 +1081,8 @@
     }
 
     if (u.path === "/api/categories" && method === "POST") {
-      await currentUser();
+      /* 全站类别是公共分类维度，只有平台管理员能加；普通用户请用相册内类别 */
+      await currentAdmin();
       var cname = String(body.name || "").trim();
       if (!cname || cname.length > 10) throw err(400, "类别名写 1 到 10 个字");
       var dupc = await one(D.from("sg_categories").select("id").eq("name", cname));
@@ -952,9 +1094,9 @@
       return { id: Number(c0.id), name: c0.name, sortNo: c0.sort_no, createdAt: fmt(c0.created_at) };
     }
 
-    /* 删类别：人人可删。用着的相册先改成未分类（category_id 置空），相册本身不动。 */
+    /* 删类别：只有平台管理员能删。用着的相册先改成未分类（category_id 置空），相册本身不动。 */
     if ((m = u.path.match(/^\/api\/categories\/(\d+)$/)) && method === "DELETE") {
-      await currentUser();
+      await currentAdmin();
       var cidDel = Number(m[1]);
       var catDel = await one(D.from("sg_categories").select("id").eq("id", cidDel));
       if (!catDel) throw err(404, "类别不存在");
@@ -1024,11 +1166,45 @@
       return pg;
     }
 
+    if (u.path === "/api/admin/overview" && method === "GET") {
+      await currentAdmin();
+      var ou = await rows(D.from("sg_users").select("id,role"));
+      var oa2 = await rows(D.from("sg_albums").select("id,status"));
+      var op = await rows(D.from("sg_photos").select("id,status,size_bytes"));
+      var ol = await rows(D.from("sg_photo_like").select("id,kind"));
+      return {
+        users: ou.length,
+        admins: ou.filter(function (x) { return Number(x.role) === 1; }).length,
+        albums: oa2.filter(function (x) { return Number(x.status) === 0; }).length,
+        photos: op.filter(function (x) { return Number(x.status) === 0; }).length,
+        trash: op.filter(function (x) { return Number(x.status) === 1; }).length,
+        bytes: op.filter(function (x) { return Number(x.status) === 0; })
+          .reduce(function (s, x) { return s + (Number(x.size_bytes) || 0); }, 0),
+        likes: ol.filter(function (x) { return x.kind === "like"; }).length,
+        favs: ol.filter(function (x) { return x.kind === "fav"; }).length
+      };
+    }
+
+    /* 设为 / 取消管理员：基础管理员动不了，也不能改自己 */
+    if ((m = u.path.match(/^\/api\/admin\/users\/(\d+)\/role$/)) && method === "PUT") {
+      var adm2 = await currentAdmin();
+      var rid = Number(m[1]);
+      var ru = await one(D.from("sg_users").select("id,email,role,status").eq("id", rid));
+      if (!ru) throw err(404, "用户不存在");
+      if (String(ru.email || "").toLowerCase() === PRIMARY_EMAIL) throw err(400, "基础管理员只有一人，身份不能改");
+      if (Number(ru.id) === Number(adm2.id)) throw err(400, "不能改自己的管理员身份，让另一个管理员来操作");
+      if (Number(ru.status) !== 1) throw err(400, "先恢复这个账号，再设管理员");
+      var wantRole = (String(body.role) === "admin" || Number(body.role) === 1) ? 1 : 0;
+      await rows(D.from("sg_users").update({ role: wantRole }).eq("id", rid).select());
+      return null;
+    }
+
     if ((m = u.path.match(/^\/api\/admin\/users\/(\d+)\/status$/)) && method === "PUT") {
       var adm = await currentAdmin();
       var tid = Number(m[1]);
-      var tu = await one(D.from("sg_users").select("id,role,status").eq("id", tid));
+      var tu = await one(D.from("sg_users").select("id,email,role,status").eq("id", tid));
       if (!tu) throw err(404, "用户不存在");
+      if (String(tu.email || "").toLowerCase() === PRIMARY_EMAIL) throw err(400, "基础管理员不能被停用");
       if (tu.role === 1) throw err(400, "管理员账号不能被停用");
       if (Number(tu.id) === Number(adm.id)) throw err(400, "不能改自己的状态");
       await rows(D.from("sg_users").update({ status: Number(body.status) === 0 ? 0 : 1 }).eq("id", tid).select());

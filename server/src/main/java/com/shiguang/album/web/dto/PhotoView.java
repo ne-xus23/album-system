@@ -24,5 +24,9 @@ public record PhotoView(
         Long albumCategoryId,
         int zone,
         int review,
-        String uploaderName) {
+        String uploaderName,
+        int likeCount,
+        int favCount,
+        boolean liked,
+        boolean faved) {
 }

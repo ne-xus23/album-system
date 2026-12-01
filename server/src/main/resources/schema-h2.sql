@@ -122,3 +122,17 @@ CREATE TABLE IF NOT EXISTS t_login_log (
   PRIMARY KEY (id)
 );
 CREATE INDEX IF NOT EXISTS idx_login_user ON t_login_log (user_id, created_at);
+
+-- 点赞 / 收藏：一张照片一个人一种态度只留一条，kind = 'like' | 'fav'
+CREATE TABLE IF NOT EXISTS t_photo_like (
+  id         BIGINT      NOT NULL AUTO_INCREMENT,
+  photo_id   BIGINT      NOT NULL,
+  user_id    BIGINT      NOT NULL,
+  kind       VARCHAR(8)  NOT NULL,
+  created_at DATETIME    NOT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT uk_photo_like UNIQUE (photo_id, user_id, kind),
+  CONSTRAINT fk_photo_like_photo FOREIGN KEY (photo_id) REFERENCES t_photo (id),
+  CONSTRAINT fk_photo_like_user FOREIGN KEY (user_id) REFERENCES t_user (id)
+);
+CREATE INDEX IF NOT EXISTS idx_photo_like_user ON t_photo_like (user_id, kind);

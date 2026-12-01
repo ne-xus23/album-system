@@ -135,3 +135,18 @@ CREATE POLICY sg_categories_all ON sg_categories FOR ALL USING (true) WITH CHECK
 CREATE POLICY sg_albums_all     ON sg_albums     FOR ALL USING (true) WITH CHECK (true);
 CREATE POLICY sg_photos_all     ON sg_photos     FOR ALL USING (true) WITH CHECK (true);
 CREATE POLICY sg_comments_all   ON sg_comments   FOR ALL USING (true) WITH CHECK (true);
+
+-- 点赞 / 收藏：一张照片一个人一种态度只留一条，kind = 'like' | 'fav'
+CREATE TABLE IF NOT EXISTS sg_photo_like (
+  id         BIGINT      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  photo_id   BIGINT      NOT NULL,
+  user_id    BIGINT      NOT NULL,
+  kind       TEXT        NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_sg_photo_like ON sg_photo_like (photo_id, user_id, kind);
+CREATE INDEX IF NOT EXISTS idx_sg_photo_like_user ON sg_photo_like (user_id, kind);
+GRANT SELECT, INSERT, UPDATE, DELETE ON sg_photo_like TO anon, authenticated;
+ALTER TABLE sg_photo_like ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS sg_photo_like_all ON sg_photo_like;
+CREATE POLICY sg_photo_like_all ON sg_photo_like FOR ALL USING (true) WITH CHECK (true);

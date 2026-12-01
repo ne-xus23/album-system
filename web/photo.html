@@ -41,7 +41,7 @@
         <span id="albumName">相册</span><span style="opacity:.4">·</span><span id="shotDate">—</span>
         <span class="num" id="indexNum"></span>
       </div>
-      <div class="imgwrap"><img id="bigImg" src="" alt=""></div>
+      <div class="imgwrap"><img id="bigImg" src="" alt="" title="点一下进灯箱"></div>
       <a class="navb l" href="#" id="prevBtn"><i class="ic ic-left"></i></a>
       <a class="navb r" href="#" id="nextBtn"><i class="ic ic-right"></i></a>
     </div>
@@ -60,11 +60,15 @@
       <div class="meta" style="margin-bottom:10px">
         <span class="chip ok"><span class="dotb"></span>正常</span>
         <span class="chip line" id="cmtChip">0 条评论</span>
+        <a class="chip line" href="#" id="likeBtn" title="点一下点赞">赞 0</a>
+        <a class="chip line" href="#" id="favBtn" title="收藏到「我收藏的」">收藏</a>
       </div>
       <div class="owner">
         <span class="avatar">我</span>
         <div class="who"><b id="ownerName">我</b><span id="ownerTime">—</span></div>
         <div style="margin-left:auto;display:flex;gap:6px">
+          <a class="iconbtn" href="#" id="lbBtn" title="灯箱看大图：自动播放、放大、旋转"><i class="ic ic-photo"></i></a>
+          <a class="iconbtn" href="#" id="editBtn" title="改名或移动到别的相册"><i class="ic ic-tag"></i></a>
           <a class="iconbtn" href="#" id="shareBtn" title="复制这张照片的链接，发给别人看"><i class="ic ic-share"></i></a>
           <a class="iconbtn" href="#" id="downloadBtn" title="下载原图"><i class="ic ic-download"></i></a>
           <a class="iconbtn" href="#" id="trashBtn" title="移入回收站"><i class="ic ic-trash"></i></a>
@@ -78,6 +82,7 @@
         <div class="kv"><span>所属相册</span><b><a id="albumLink" href="albums.html">—</a></b></div>
         <div class="kv"><span>状态</span><b id="kvStatus">正常</b></div>
         <div class="kv"><span>评论</span><b id="kvCmt">0 条</b></div>
+        <div class="kv"><span>点赞</span><b id="kvLike">0</b></div>
         <div class="kv"><span>编号</span><b id="kvId">—</b></div>
       </div>
     </div>
@@ -101,6 +106,44 @@
   <span class="end">v2.0</span>
 </footer>
 </div>
+
+<div id="editModal" style="display:none;position:fixed;inset:0;background:rgba(16,28,48,.38);z-index:90;align-items:center;justify-content:center">
+  <div class="card" style="width:372px;padding:20px;background:#fff">
+    <div class="modalhd"><b>编辑这张照片</b><span>改名只动显示名，移动会连照片一起搬走</span></div>
+    <div class="field"><label>照片名</label>
+      <input class="input" id="eName" maxlength="60" placeholder="给这张照片起个名字">
+    </div>
+    <div class="field"><label>放到相册</label>
+      <select class="input" id="eAlbum"></select>
+      <div class="mini-tip" id="eTip">只能挪到自己的相册；原来的相册内类别会清空</div>
+    </div>
+    <div class="modalfoot">
+      <button class="btn btn-sm" id="eCancel">取消</button>
+      <button class="btn btn-primary btn-sm" id="eOk">保存</button>
+    </div>
+  </div>
+</div>
+
+<div class="lb" id="lb" style="display:none">
+  <div class="lb-top">
+    <b id="lbName">照片</b>
+    <span class="lb-count" id="lbCount">1 / 1</span>
+    <span class="lb-count" id="lbZoom">100%</span>
+    <button class="lb-btn lb-close" id="lbClose">关闭</button>
+  </div>
+  <div class="lb-stage"><img id="lbImg" src="" alt=""></div>
+  <div class="lb-bar">
+    <button class="lb-btn" id="lbPrev">上一张</button>
+    <button class="lb-btn" id="lbPlay">自动播放</button>
+    <button class="lb-btn" id="lbNext">下一张</button>
+    <button class="lb-btn" id="lbOut">缩小</button>
+    <button class="lb-btn" id="lbIn">放大</button>
+    <button class="lb-btn" id="lbRotL">左转</button>
+    <button class="lb-btn" id="lbRotR">右转</button>
+    <button class="lb-btn" id="lbReset">复位</button>
+  </div>
+</div>
+
 <script src="cloud-config.js"></script>
 <script src="api.js"></script>
 <script>
@@ -117,6 +160,7 @@
   var siblings = [];
   var replyTo = null;
   var can = {};
+  var likes = { likeCount: 0, favCount: 0, liked: false, faved: false };
 
   async function loadPhoto() {
     photo = await App.get("/api/photos/" + photoId);
@@ -168,6 +212,10 @@
       trash.textContent = photo.zone === 1 ? "删掉这张" : "移入回收站";
     }
 
+    /* 改名 / 移动：本人或这本相册的一作、管理员 */
+    var canEdit = photo.mine || can.editAlbum;
+    document.getElementById("editBtn").style.display = canEdit && photo.zone !== 1 ? "" : "none";
+
     /* 访客只读：评论框直接锁掉，别让人写完才被拒 */
     var input = document.getElementById("cmtInput");
     var send = document.getElementById("cmtSend");
@@ -184,9 +232,11 @@
     }
 
     await loadSiblings();
+    await loadLikes();
     await loadComments();
   }
 
+  /* 灯箱要一套连续的照片序列，先按相册取回来 */
   async function loadSiblings() {
     if (!albumId) return;
     try {
@@ -202,9 +252,190 @@
         e.preventDefault();
         if (idx >= 0 && idx < siblings.length - 1) location.href = "photo.html?id=" + siblings[idx + 1].id + "&album=" + albumId;
       };
+      lbIndex = idx >= 0 ? idx : 0;
     } catch (e) { /* 相册读不到就不显示序号 */ }
   }
 
+  /* ---------------- 点赞 / 收藏 ---------------- */
+  async function loadLikes() {
+    try {
+      likes = await App.get("/api/photos/" + photoId + "/likes");
+    } catch (e) {
+      likes = { likeCount: 0, favCount: 0, liked: false, faved: false };
+    }
+    paintLikes();
+  }
+
+  function paintLikes() {
+    var lb = document.getElementById("likeBtn");
+    var fb = document.getElementById("favBtn");
+    lb.textContent = (likes.liked ? "已赞 " : "赞 ") + likes.likeCount;
+    lb.className = "chip " + (likes.liked ? "blue" : "line");
+    fb.textContent = likes.faved ? "已收藏" : "收藏";
+    fb.className = "chip " + (likes.faved ? "blue" : "line");
+    document.getElementById("kvLike").textContent = likes.likeCount + " 赞 · " + likes.favCount + " 收藏";
+  }
+
+  async function toggle(kind) {
+    try {
+      var r = await App.post("/api/photos/" + photoId + "/toggle?kind=" + kind, {});
+      if (kind === "like") {
+        likes.liked = r.on;
+        likes.likeCount = r.count;
+        App.toast(r.on ? "点了个赞" : "取消点赞", r.on);
+      } else {
+        likes.faved = r.on;
+        likes.favCount = r.count;
+        App.toast(r.on ? "收藏好了，在「我收藏的」里能找到" : "取消收藏", r.on);
+      }
+      paintLikes();
+    } catch (e) { App.toast(e.message); }
+  }
+
+  document.getElementById("likeBtn").onclick = function (e) { e.preventDefault(); toggle("like"); };
+  document.getElementById("favBtn").onclick = function (e) { e.preventDefault(); toggle("fav"); };
+
+  /* ---------------- 改名 / 移动 ---------------- */
+  var myAlbums = [];
+
+  async function openEdit() {
+    document.getElementById("eName").value = photo.originalName || "";
+    document.getElementById("editModal").style.display = "flex";
+    var sel = document.getElementById("eAlbum");
+    sel.innerHTML = '<option value="">不移动</option>';
+    try {
+      myAlbums = await App.get("/api/albums");
+      myAlbums.forEach(function (a) {
+        var opt = document.createElement("option");
+        opt.value = a.id;
+        opt.textContent = a.name + (a.id === albumId ? "（当前）" : "");
+        opt.disabled = a.id === albumId;
+        sel.appendChild(opt);
+      });
+    } catch (e) { /* 读不到相册就只改名 */ }
+    document.getElementById("eName").focus();
+  }
+
+  document.getElementById("editBtn").onclick = function (e) { e.preventDefault(); openEdit(); };
+  document.getElementById("eCancel").onclick = function () {
+    document.getElementById("editModal").style.display = "none";
+  };
+  document.getElementById("editModal").onclick = function (e) {
+    if (e.target.id === "editModal") document.getElementById("editModal").style.display = "none";
+  };
+
+  document.getElementById("eOk").onclick = async function () {
+    var name = document.getElementById("eName").value.trim();
+    var moveTo = document.getElementById("eAlbum").value;
+    if (!name) { App.toast("名字不能空着"); return; }
+    var body = {};
+    if (name !== photo.originalName) body.name = name;
+    if (moveTo) body.albumId = Number(moveTo);
+    if (!body.name && !body.albumId) {
+      document.getElementById("editModal").style.display = "none";
+      return;
+    }
+    try {
+      await App.put("/api/photos/" + photoId, body);
+      document.getElementById("editModal").style.display = "none";
+      App.toast(body.albumId ? "搬过去了" : "名字改好了", true);
+      if (body.albumId) {
+        location.href = "photo.html?id=" + photoId + "&album=" + body.albumId;
+        return;
+      }
+      await loadPhoto();
+    } catch (e) { App.toast(e.message); }
+  };
+
+  /* ---------------- 灯箱：自动播放 + 放大 / 旋转 ---------------- */
+  var lbIndex = 0;
+  var lbZoom = 1;
+  var lbRot = 0;
+  var lbTimer = null;
+
+  function lbApply() {
+    var img = document.getElementById("lbImg");
+    img.style.transform = "scale(" + lbZoom + ") rotate(" + lbRot + "deg)";
+    document.getElementById("lbZoom").textContent = Math.round(lbZoom * 100) + "%";
+  }
+
+  function lbPaint() {
+    if (!siblings.length) return;
+    if (lbIndex < 0) lbIndex = siblings.length - 1;
+    if (lbIndex >= siblings.length) lbIndex = 0;
+    var p = siblings[lbIndex];
+    document.getElementById("lbImg").src = p.url;
+    document.getElementById("lbName").textContent = p.originalName;
+    document.getElementById("lbCount").textContent = (lbIndex + 1) + " / " + siblings.length;
+  }
+
+  function lbOpen() {
+    document.getElementById("lb").style.display = "flex";
+    lbPaint();
+    lbApply();
+  }
+
+  function lbClose() {
+    document.getElementById("lb").style.display = "none";
+    lbStop();
+  }
+
+  function lbStop() {
+    if (lbTimer) { clearInterval(lbTimer); lbTimer = null; }
+    document.getElementById("lbPlay").className = "lb-btn";
+    document.getElementById("lbPlay").textContent = "自动播放";
+  }
+
+  document.getElementById("lbBtn").onclick = function (e) { e.preventDefault(); lbOpen(); };
+  document.getElementById("bigImg").onclick = lbOpen;
+  document.getElementById("lbClose").onclick = lbClose;
+  document.getElementById("lbPrev").onclick = function () { lbIndex--; lbPaint(); };
+  document.getElementById("lbNext").onclick = function () { lbIndex++; lbPaint(); };
+
+  document.getElementById("lbPlay").onclick = function () {
+    if (lbTimer) { lbStop(); return; }
+    if (!siblings.length) return;
+    lbIndex++;
+    lbPaint();
+    lbTimer = setInterval(function () {
+      lbIndex++;
+      lbPaint();
+    }, 2600);
+    this.className = "lb-btn on";
+    this.textContent = "暂停播放";
+  };
+
+  document.getElementById("lbIn").onclick = function () {
+    lbZoom = Math.min(3, lbZoom + 0.25);
+    lbApply();
+  };
+  document.getElementById("lbOut").onclick = function () {
+    lbZoom = Math.max(0.5, lbZoom - 0.25);
+    lbApply();
+  };
+  document.getElementById("lbRotL").onclick = function () { lbRot -= 90; lbApply(); };
+  document.getElementById("lbRotR").onclick = function () { lbRot += 90; lbApply(); };
+  document.getElementById("lbReset").onclick = function () { lbZoom = 1; lbRot = 0; lbApply(); };
+  document.getElementById("lb").onclick = function (e) {
+    if (e.target.id === "lb" || e.target.id === "lbImg") { /* 点图不关，点背景关 */ }
+    if (e.target.id === "lb") lbClose();
+  };
+
+  document.addEventListener("keydown", function (e) {
+    if (document.getElementById("lb").style.display !== "flex") return;
+    if (e.key === "Escape") lbClose();
+    if (e.key === "ArrowLeft") { lbIndex--; lbPaint(); }
+    if (e.key === "ArrowRight") { lbIndex++; lbPaint(); }
+    if (e.key === "+" || e.key === "=") { lbZoom = Math.min(3, lbZoom + 0.25); lbApply(); }
+    if (e.key === "-") { lbZoom = Math.max(0.5, lbZoom - 0.25); lbApply(); }
+    if (e.key.toLowerCase() === "r") { lbRot += 90; lbApply(); }
+    if (e.key === " ") {
+      e.preventDefault();
+      document.getElementById("lbPlay").click();
+    }
+  });
+
+  /* ---------------- 评论 ---------------- */
   function cmtHtml(c, isReply) {
     var mine = c.userId === me.id;
     return '<div class="comment" style="' + (isReply ? "margin-left:34px" : "") + '">'
