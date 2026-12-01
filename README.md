@@ -35,7 +35,11 @@
 | --- | --- |
 | ![用户管理](docs/screenshots/07-admin-users.jpg) | ![类别管理](docs/screenshots/08-categories.jpg) |
 
-截图里的照片是脚本生成的占位图，仓库不带真实照片数据；`server/data/` 已在 `.gitignore` 里，clone 下来是干净的库。
+| 云端共享版（线上，无「单机」横幅） |
+| --- |
+| ![云端登录页](docs/screenshots/09-cloud-login.png) |
+
+截图用的是仓库里 `web/img/` 的示例图，`server/data/` 已在 `.gitignore` 里，clone 下来是干净的库，没有真实照片。
 
 ## 跑起来
 
@@ -139,8 +143,11 @@ web  →  service  →  repository  →  jdbc / storage
 │  │  ├─ auth/         会话、密码、拦截器
 │  │  └─ config/       拦截器注册、初始化数据
 │  └─ src/main/resources/schema-h2.sql
-├─ db/mysql-schema.sql MySQL 8 建表脚本
-└─ docs/               需求报告、答辩 PPT、讲稿
+├─ db/                 建表脚本
+│  ├─ mysql-schema.sql MySQL 8 版（本地后端可选）
+│  ├─ cloud-pg-schema.sql  云端 PostgreSQL 建表 + 索引 + 权限
+│  └─ cloud-pg-seed.sql    云端示例账号与相册（演示环境可选）
+└─ docs/               需求报告、答辩 PPT、讲稿、云端版说明
 ```
 
 根目录那个 `index.html` 只有一个 `location.replace("web/")`。因为 GitHub Pages 的"分支发布"只允许从仓库根或 `/docs` 出站，而前端源码在 `web/`，所以让它转一次身。本地跑后端时这个文件用不到。
@@ -259,6 +266,16 @@ spring:
 - 单机演示（`?demo=1`）的数据在浏览器 localStorage 里，清缓存就没了；上传的图会被压到长边 1100px。
 - 云端把压缩后的图存进数据库，图多了表会变大，长期方案是换对象存储。
 
+## 更新记录
+
+| 日期 | 改了什么 |
+| --- | --- |
+| 2026-12-01 | **云端共享版上线**，换设备登录看到同一份数据；补 `db/cloud-pg-*.sql` 与 `docs/云端版说明.md` |
+| 2026-12-01 | 登录/注册页改版：左侧换成实拍图，文案改为「记录美好生活 · 留住每一道光」 |
+| 2026-12-01 | 类别不再预置，改为用户自己在筛选条或建相册时添加 |
+| 2026-12-01 | 照片详情加「复制链接」；评论对所有能查看照片的人可见，删除仍只限作者 |
+| 2026-11-30 | 列表/详情页空态卡片可点击，补上「传照片进来」入口 |
+
 ## 项目地址
 
 | 用途 | 地址 |
@@ -272,6 +289,9 @@ spring:
 ## 文档
 
 `docs/` 里有需求分析报告、需求答辩 PPT、设计答辩 PPT 和配套讲稿。
+
+- [`docs/云端版说明.md`](docs/云端版说明.md)：云端共享版怎么接、五张表怎么建、跨域白名单实测结论、发布卡在上传时怎么排查
+- `db/cloud-pg-schema.sql` / `db/cloud-pg-seed.sql`：云端 PostgreSQL 建表与示例数据（`db/mysql-schema.sql` 是本地 MySQL 版）
 
 ## 小组分工
 
