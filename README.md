@@ -4,18 +4,18 @@
 
 一套能真正跑起来的电子相册：注册登录、建相册、传照片、写评论、回收站，加上管理员用的类别和用户管理。前端是原生 HTML/CSS/JS，后端 Spring Boot，数据库默认用 H2（免安装），要 MySQL 也有现成脚本。
 
-**在线试一下**：<https://ne-xus23.github.io/album-system/>
+**在线试一下**：<https://shiguang-album-08195.app.workbuddy.host/?sharecode=QRYE4NG32J>
 
-不用装任何东西，点开就能注册、建相册、传照片、写评论。
+不用装任何东西，点开就能注册、建相册、传照片、写评论。**照片、相册、评论都在共享云端库里，手机登录看到的是同一份。**
 
 | 角色 | 邮箱 | 密码 |
 | --- | --- | --- |
 | 管理员 | admin@shiguang.local | admin123 |
 | 普通用户 | test@a.com | 123456 |
 
-> 线上这个链接跑的是**单机模式**：GitHub Pages 只能放静态文件，数据存在你自己的浏览器里，流程能完整走一遍，但换台电脑就看不到。
+> 上面那个链接是**云端共享版**：前端托管在云服务给的域名上，数据走 PostgreSQL，换设备、换浏览器登录都是同一份数据。链接要带上 `?sharecode=` 才能打开，第一次访问后会记住。
 >
-> 想要**多设备共享**的那一版，代码已经写好了（`web/cloud.js` 接的是共享云库），但要把站点发布到云服务给的域名上才生效——发布通道这会儿被本机 DNS 挡住了，等网络正常再发一次即可，下面「数据存哪儿」里有判定规则。
+> 另有一个**单机演示版**放在 GitHub Pages（<https://ne-xus23.github.io/album-system/>）。那一份连着不用后端也能点，但数据只存在当前浏览器里——因为云端库的跨域白名单只放行自己的发布域名和 localhost，`github.io` 会被 403 挡掉，所以 Pages 上强制走本地数据层（`web/api.js` 里 `App.demo` 那一行）。
 
 ## 界面
 
@@ -263,7 +263,8 @@ spring:
 
 | 用途 | 地址 |
 | --- | --- |
-| 在线演示，点开就能用 | <https://ne-xus23.github.io/album-system/> |
+| **云端共享版**（换设备登录看同一份数据） | <https://shiguang-album-08195.app.workbuddy.host/?sharecode=QRYE4NG32J> |
+| 单机演示版（GitHub Pages，数据只在本机浏览器） | <https://ne-xus23.github.io/album-system/> |
 | 源码仓库 | <https://github.com/ne-xus23/album-system> |
 | 打包下载，不想装 git 就走这个 | [Releases · v1.0.0](https://github.com/ne-xus23/album-system/releases/latest) |
 | 设计文档 | [`docs/`](docs/) |
