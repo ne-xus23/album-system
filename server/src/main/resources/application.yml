@@ -39,7 +39,7 @@ album:
     root: ./data/uploads
   upload:
     max-bytes: 10485760
-    allowed: jpg,jpeg,png,gif,webp
+    allowed: jpg,jpeg,png,gif
     thumb-width: 480
   cleanup:
     days: 30
@@ -47,3 +47,7 @@ album:
   seed:
     admin-email: admin@shiguang.local
     admin-password: admin123
+    demo-email: test@a.com
+    demo-password: "123456"
+    demo-nickname: 小毛
+    demo-album: true

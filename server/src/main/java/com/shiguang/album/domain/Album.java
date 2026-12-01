@@ -9,7 +9,12 @@ public record Album(
         Long categoryId,
         Long coverPhotoId,
         int photoCount,
+        int visibility,
         int status,
         LocalDateTime createdAt,
         LocalDateTime updatedAt) {
+
+    public boolean isPublic() {
+        return visibility == 1;
+    }
 }

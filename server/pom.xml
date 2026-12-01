@@ -56,7 +56,7 @@
       <plugin>
         <artifactId>maven-resources-plugin</artifactId>
         <executions>
-          <!-- 把仓库根目录的 web/ 打进 jar 的 static，一份前端两处用 -->
+          <!-- 把前端构建产物 frontend/dist/ 打进 jar 的 static/（打包前先在 frontend/ 执行 npm run build） -->
           <execution>
             <id>copy-web</id>
             <phase>process-resources</phase>
@@ -65,7 +65,7 @@
               <outputDirectory>${project.build.outputDirectory}/static</outputDirectory>
               <resources>
                 <resource>
-                  <directory>${project.basedir}/../web</directory>
+                  <directory>${project.basedir}/../frontend/dist</directory>
                   <filtering>false</filtering>
                 </resource>
               </resources>

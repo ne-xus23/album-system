@@ -21,6 +21,7 @@ public class JdbcAlbumRepository implements AlbumRepository {
             rs.getObject("category_id", Long.class),
             rs.getObject("cover_photo_id", Long.class),
             rs.getInt("photo_count"),
+            rs.getInt("visibility"),
             rs.getInt("status"),
             Sql.time(rs, "created_at"),
             Sql.time(rs, "updated_at"));
@@ -34,8 +35,24 @@ public class JdbcAlbumRepository implements AlbumRepository {
     @Override
     public List<Album> findByOwner(long ownerId) {
         return jdbc.query(
-                "SELECT * FROM t_album WHERE owner_id = ? AND status = 0 ORDER BY updated_at DESC",
+                "SELECT * FROM t_album WHERE owner_id = ? AND status = 0 ORDER BY updated_at DESC, id DESC",
                 MAPPER, ownerId);
+    }
+
+    @Override
+    public List<Album> findPublic(Long categoryId) {
+        if (categoryId == null) {
+            return jdbc.query(
+                    "SELECT a.* FROM t_album a JOIN t_user u ON u.id = a.owner_id "
+                            + "WHERE a.visibility = 1 AND a.status = 0 AND u.status = 1 "
+                            + "ORDER BY a.updated_at DESC, a.id DESC",
+                    MAPPER);
+        }
+        return jdbc.query(
+                "SELECT a.* FROM t_album a JOIN t_user u ON u.id = a.owner_id "
+                        + "WHERE a.visibility = 1 AND a.status = 0 AND u.status = 1 AND a.category_id = ? "
+                        + "ORDER BY a.updated_at DESC, a.id DESC",
+                MAPPER, categoryId);
     }
 
     @Override
@@ -45,27 +62,28 @@ public class JdbcAlbumRepository implements AlbumRepository {
     }
 
     @Override
-    public long insert(long ownerId, String name, Long categoryId, LocalDateTime now) {
+    public long insert(long ownerId, String name, Long categoryId, int visibility, LocalDateTime now) {
         KeyHolder kh = Sql.holder();
         jdbc.update(con -> {
             var ps = con.prepareStatement(
-                    "INSERT INTO t_album (owner_id, name, category_id, photo_count, status, created_at, updated_at) "
-                            + "VALUES (?,?,?,0,0,?,?)",
+                    "INSERT INTO t_album (owner_id, name, category_id, photo_count, visibility, status, created_at, updated_at) "
+                            + "VALUES (?,?,?,0,?,0,?,?)",
                     new String[]{"id"});
             ps.setLong(1, ownerId);
             ps.setString(2, name);
             ps.setObject(3, categoryId);
-            ps.setTimestamp(4, Sql.ts(now));
+            ps.setInt(4, visibility);
             ps.setTimestamp(5, Sql.ts(now));
+            ps.setTimestamp(6, Sql.ts(now));
             return ps;
         }, kh);
         return Sql.key(kh);
     }
 
     @Override
-    public void update(long id, String name, Long categoryId, LocalDateTime now) {
-        jdbc.update("UPDATE t_album SET name = ?, category_id = ?, updated_at = ? WHERE id = ?",
-                name, categoryId, Sql.ts(now), id);
+    public void update(long id, String name, Long categoryId, int visibility, LocalDateTime now) {
+        jdbc.update("UPDATE t_album SET name = ?, category_id = ?, visibility = ?, updated_at = ? WHERE id = ?",
+                name, categoryId, visibility, Sql.ts(now), id);
     }
 
     @Override
@@ -76,12 +94,24 @@ public class JdbcAlbumRepository implements AlbumRepository {
 
     @Override
     public void addPhotoCount(long id, int delta) {
-        jdbc.update("UPDATE t_album SET photo_count = photo_count + ? WHERE id = ?", delta, id);
+        jdbc.update("UPDATE t_album SET photo_count = photo_count + ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                delta, id);
     }
 
     @Override
     public void softDelete(long id, LocalDateTime now) {
-        jdbc.update("UPDATE t_album SET status = 1, updated_at = ? WHERE id = ?", Sql.ts(now), id);
+        jdbc.update("UPDATE t_album SET status = 1, photo_count = 0, cover_photo_id = NULL, updated_at = ? WHERE id = ?",
+                Sql.ts(now), id);
+    }
+
+    @Override
+    public void restore(long id, LocalDateTime now) {
+        jdbc.update("UPDATE t_album SET status = 0, updated_at = ? WHERE id = ?", Sql.ts(now), id);
+    }
+
+    @Override
+    public void clearCategoryOnDeleted(long categoryId) {
+        jdbc.update("UPDATE t_album SET category_id = NULL WHERE category_id = ? AND status = 1", categoryId);
     }
 
     @Override

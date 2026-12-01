@@ -2,6 +2,7 @@ package com.shiguang.album.service;
 
 import com.shiguang.album.common.BizException;
 import com.shiguang.album.domain.Category;
+import com.shiguang.album.repository.AlbumRepository;
 import com.shiguang.album.repository.CategoryRepository;
 import com.shiguang.album.web.dto.CategoryView;
 import org.springframework.stereotype.Service;
@@ -13,9 +14,11 @@ import java.util.List;
 public class CategoryService {
 
     private final CategoryRepository categories;
+    private final AlbumRepository albums;
 
-    public CategoryService(CategoryRepository categories) {
+    public CategoryService(CategoryRepository categories, AlbumRepository albums) {
         this.categories = categories;
+        this.albums = albums;
     }
 
     public List<Category> list() {
@@ -31,17 +34,18 @@ public class CategoryService {
     }
 
     @Transactional
-    public Category create(String name, int sortNo) {
+    public Category create(String name, Integer sortNo) {
         String n = checkName(name);
         if (categories.findByName(n).isPresent()) {
             throw new BizException(409, "这个类别已经有了");
         }
-        long id = categories.insert(n, sortNo);
+        int finalSort = sortNo == null ? categories.maxSortNo() + 1 : sortNo;
+        long id = categories.insert(n, finalSort);
         return categories.findById(id).orElseThrow(() -> new BizException(500, "写入失败"));
     }
 
     @Transactional
-    public Category rename(long id, String name, int sortNo) {
+    public Category rename(long id, String name, Integer sortNo) {
         Category old = categories.findById(id).orElseThrow(() -> new BizException(404, "类别不存在"));
         String n = checkName(name);
         categories.findByName(n).ifPresent(c -> {
@@ -49,7 +53,8 @@ public class CategoryService {
                 throw new BizException(409, "这个类别已经有了");
             }
         });
-        categories.rename(old.id(), n, sortNo);
+        int finalSort = sortNo == null ? old.sortNo() : sortNo;
+        categories.rename(old.id(), n, finalSort);
         return categories.findById(id).orElseThrow(() -> new BizException(500, "写入失败"));
     }
 
@@ -60,6 +65,8 @@ public class CategoryService {
         if (used > 0) {
             throw new BizException("还有 " + used + " 本相册用着这个类别，不能删");
         }
+        // 已软删的相册仍保留外键引用，删除类别前先把它们的 category_id 置空
+        albums.clearCategoryOnDeleted(id);
         categories.deleteById(id);
     }
 

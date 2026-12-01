@@ -65,6 +65,18 @@ public class JdbcPhotoRepository implements PhotoRepository {
     }
 
     @Override
+    public Optional<Photo> findByFileKey(String fileKey) {
+        List<Photo> list = jdbc.query("SELECT * FROM t_photo WHERE file_key = ?", MAPPER, fileKey);
+        return Optional.ofNullable(Sql.one(list));
+    }
+
+    @Override
+    public Optional<Photo> findByThumbKey(String thumbKey) {
+        List<Photo> list = jdbc.query("SELECT * FROM t_photo WHERE thumb_key = ? LIMIT 1", MAPPER, thumbKey);
+        return Optional.ofNullable(Sql.one(list));
+    }
+
+    @Override
     public List<Photo> pageByAlbum(long albumId, int status, int offset, int limit) {
         return jdbc.query(
                 "SELECT * FROM t_photo WHERE album_id = ? AND status = ? "
@@ -100,6 +112,19 @@ public class JdbcPhotoRepository implements PhotoRepository {
     public void updateStatus(long id, int status, LocalDateTime deletedAt) {
         jdbc.update("UPDATE t_photo SET status = ?, deleted_at = ? WHERE id = ?",
                 status, Sql.ts(deletedAt), id);
+    }
+
+    @Override
+    public void softDeleteByAlbum(long albumId, LocalDateTime deletedAt) {
+        jdbc.update("UPDATE t_photo SET status = 1, deleted_at = ? WHERE album_id = ? AND status = 0",
+                Sql.ts(deletedAt), albumId);
+    }
+
+    @Override
+    public List<Long> listIdsByAlbum(long albumId) {
+        return jdbc.queryForList(
+                "SELECT id FROM t_photo WHERE album_id = ? AND status = 0 ORDER BY created_at DESC, id DESC",
+                Long.class, albumId);
     }
 
     @Override

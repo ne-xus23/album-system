@@ -2,6 +2,7 @@ package com.shiguang.album.web;
 
 import com.shiguang.album.auth.SessionUid;
 import com.shiguang.album.common.ApiResponse;
+import com.shiguang.album.common.BizException;
 import com.shiguang.album.common.PageResult;
 import com.shiguang.album.domain.User;
 import com.shiguang.album.service.AdminService;
@@ -35,7 +36,10 @@ public class AdminController {
     @PutMapping("/users/{id}/status")
     public ApiResponse<Void> status(@PathVariable long id, @RequestBody Reqs.StatusBody body,
                                     HttpSession session) {
-        admin.setStatus(SessionUid.of(session), id, body.status() == null ? 1 : body.status());
+        if (body == null || body.status() == null || (body.status() != 0 && body.status() != 1)) {
+            throw new BizException(400, "状态参数只能是 0 或 1");
+        }
+        admin.setStatus(SessionUid.of(session), id, body.status());
         return ApiResponse.ok();
     }
 }

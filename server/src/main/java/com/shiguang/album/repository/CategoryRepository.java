@@ -20,4 +20,6 @@ public interface CategoryRepository {
     void deleteById(long id);
 
     int countAlbums(long categoryId);
+
+    int maxSortNo();
 }

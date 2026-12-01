@@ -30,6 +30,7 @@ CREATE TABLE IF NOT EXISTS t_album (
   category_id    BIGINT,
   cover_photo_id BIGINT,
   photo_count    INT         NOT NULL DEFAULT 0,
+  visibility     TINYINT     NOT NULL DEFAULT 0,
   status         TINYINT     NOT NULL DEFAULT 0,
   created_at     DATETIME    NOT NULL,
   updated_at     DATETIME    NOT NULL,
@@ -37,7 +38,9 @@ CREATE TABLE IF NOT EXISTS t_album (
   CONSTRAINT fk_album_owner FOREIGN KEY (owner_id) REFERENCES t_user (id),
   CONSTRAINT fk_album_category FOREIGN KEY (category_id) REFERENCES t_category (id)
 );
+ALTER TABLE t_album ADD COLUMN IF NOT EXISTS visibility TINYINT NOT NULL DEFAULT 0;
 CREATE INDEX IF NOT EXISTS idx_album_owner ON t_album (owner_id, status);
+CREATE INDEX IF NOT EXISTS idx_album_public ON t_album (visibility, status, updated_at);
 
 CREATE TABLE IF NOT EXISTS t_photo (
   id            BIGINT       NOT NULL AUTO_INCREMENT,
@@ -60,6 +63,7 @@ CREATE TABLE IF NOT EXISTS t_photo (
 );
 CREATE INDEX IF NOT EXISTS idx_photo_album ON t_photo (album_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_photo_status ON t_photo (status, deleted_at);
+CREATE INDEX IF NOT EXISTS idx_photo_thumb ON t_photo (thumb_key);
 
 CREATE TABLE IF NOT EXISTS t_comment (
   id         BIGINT       NOT NULL AUTO_INCREMENT,

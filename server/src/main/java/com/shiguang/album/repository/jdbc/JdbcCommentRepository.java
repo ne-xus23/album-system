@@ -75,7 +75,7 @@ public class JdbcCommentRepository implements CommentRepository {
 
     @Override
     public void deleteById(long id) {
-        jdbc.update("DELETE FROM t_comment WHERE id = ?", id);
+        jdbc.update("DELETE FROM t_comment WHERE id = ? OR parent_id = ?", id, id);
     }
 
     @Override

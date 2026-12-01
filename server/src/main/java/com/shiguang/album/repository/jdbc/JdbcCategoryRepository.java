@@ -76,4 +76,10 @@ public class JdbcCategoryRepository implements CategoryRepository {
                 Integer.class, categoryId);
         return n == null ? 0 : n;
     }
+
+    @Override
+    public int maxSortNo() {
+        Integer n = jdbc.queryForObject("SELECT COALESCE(MAX(sort_no), 0) FROM t_category", Integer.class);
+        return n == null ? 0 : n;
+    }
 }

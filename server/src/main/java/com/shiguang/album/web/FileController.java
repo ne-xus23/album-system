@@ -1,7 +1,10 @@
 package com.shiguang.album.web;
 
-import com.shiguang.album.storage.StoragePort;
+import com.shiguang.album.auth.SessionUid;
+import com.shiguang.album.common.BizException;
+import com.shiguang.album.service.PhotoService;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -11,41 +14,52 @@ import org.springframework.web.bind.annotation.RestController;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Locale;
 
 /**
  * 文件出口：/api/files/2026/11/xxxx.jpg
- * key 由服务端生成，不含用户输入，天然避开了路径穿越。
+ * 反查照片记录并校验归属/可见性权限，非本人无权访问私密或回收站照片。
  */
 @RestController
 public class FileController {
 
-    private final StoragePort storage;
+    private static final String PREFIX = "/api/files/";
 
-    public FileController(StoragePort storage) {
-        this.storage = storage;
+    private final PhotoService photos;
+
+    public FileController(PhotoService photos) {
+        this.photos = photos;
     }
 
     @GetMapping("/api/files/**")
-    public ResponseEntity<byte[]> get(HttpServletRequest request) {
-        String uri = URLDecoder.decode(request.getRequestURI(), StandardCharsets.UTF_8);
-        String key = uri.substring(uri.indexOf("/api/files/") + "/api/files/".length());
-        byte[] data = storage.get(key);
+    public ResponseEntity<byte[]> get(HttpServletRequest request, HttpSession session) {
+        String uri;
+        try {
+            uri = URLDecoder.decode(request.getRequestURI(), StandardCharsets.UTF_8);
+        } catch (IllegalArgumentException e) {
+            throw new BizException(404, "文件不存在");
+        }
+        int idx = uri.indexOf(PREFIX);
+        if (idx < 0) {
+            throw new BizException(404, "文件不存在");
+        }
+        String key = uri.substring(idx + PREFIX.length());
+        byte[] data = photos.readFile(SessionUid.of(session), key);
 
         MediaType type = switch (ext(key)) {
             case "png" -> MediaType.IMAGE_PNG;
             case "gif" -> MediaType.IMAGE_GIF;
-            case "webp" -> MediaType.parseMediaType("image/webp");
             default -> MediaType.IMAGE_JPEG;
         };
 
         return ResponseEntity.ok()
                 .contentType(type)
-                .cacheControl(CacheControl.maxAge(Duration.ofDays(7)).cachePublic())
+                .cacheControl(CacheControl.maxAge(Duration.ofDays(7)).cachePrivate())
                 .body(data);
     }
 
     private String ext(String key) {
         int dot = key.lastIndexOf('.');
-        return dot < 0 ? "" : key.substring(dot + 1).toLowerCase();
+        return dot < 0 ? "" : key.substring(dot + 1).toLowerCase(Locale.ROOT);
     }
 }
