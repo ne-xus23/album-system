@@ -1,0 +1,575 @@
+/* 拾光相册 · 岩彩主题层
+   把组员 React 版（敦煌群青 · 撒金岩彩）的视觉搬到 web/：
+   深色是默认，浅色是「宣纸岩彩」孪生。只改皮，不动结构和数据。
+   加载顺序：style.css 之后，靠覆盖变量和少量组件样式实现。 */
+
+/* ============ 1. 令牌 ============ */
+:root,
+html.dark {
+  color-scheme: dark;
+
+  --bg: #080e1b;
+  --surface: rgba(15, 27, 52, .66);
+  --surface-solid: #0f1b34;
+  --surface-2: rgba(13, 24, 45, .72);
+  --surface-3: rgba(22, 38, 68, .72);
+  --line: rgba(229, 192, 123, .18);
+  --line-2: rgba(229, 192, 123, .34);
+
+  --ink: #f0f3f8;
+  --ink-2: #c7d0de;
+  --muted: #93a0b3;
+  --faint: #7b889b;
+
+  --accent: #e5c07b;
+  --accent-d: #f2d69f;
+  --accent-l: rgba(229, 192, 123, .14);
+  --accent-m: rgba(229, 192, 123, .38);
+  --on-accent: #2a1d05;
+
+  --ok: #34d399;   --ok-l: rgba(52, 211, 153, .14);
+  --warn: #f5c26b; --warn-l: rgba(245, 194, 107, .14);
+  --bad: #f87171;  --bad-l: rgba(248, 113, 113, .14);
+
+  --r-xs: 6px;
+  --r-sm: 9px;
+  --r: 13px;
+  --r-lg: 18px;
+  --r-xl: 22px;
+
+  --sh-1: 0 1px 0 rgba(245, 222, 168, .05);
+  --sh-2: 0 18px 42px -22px rgba(2, 6, 16, .86), 0 0 30px -14px rgba(212, 175, 55, .26);
+  --sh-3: 0 30px 70px -30px rgba(2, 6, 16, .92), 0 0 44px -12px rgba(212, 175, 55, .30);
+
+  --glass: rgba(15, 27, 52, .62);
+  --glass-top: rgba(245, 222, 168, .40);
+  --halo-warm: rgba(212, 175, 55, .26);
+  --halo-lapis: rgba(26, 50, 90, .58);
+  --halo-malachite: rgba(15, 56, 48, .44);
+  --halo-cinnabar: rgba(184, 61, 46, .16);
+  --on-art: #f7f4ec;
+}
+
+html.light {
+  color-scheme: light;
+
+  --bg: #f5f2eb;
+  --surface: rgba(255, 253, 248, .80);
+  --surface-solid: #fffdf8;
+  --surface-2: rgba(255, 254, 250, .92);
+  --surface-3: rgba(238, 232, 220, .78);
+  --line: rgba(29, 78, 122, .14);
+  --line-2: rgba(29, 78, 122, .28);
+
+  --ink: #162238;
+  --ink-2: #3f4e68;
+  --muted: #6e7b91;
+  --faint: #8b97a9;
+
+  --accent: #1d4e7a;
+  --accent-d: #143a5c;
+  --accent-l: rgba(29, 78, 122, .10);
+  --accent-m: rgba(29, 78, 122, .30);
+  --on-accent: #f8f6f0;
+
+  --ok: #0f766e;   --ok-l: rgba(15, 118, 110, .10);
+  --warn: #b45309; --warn-l: rgba(180, 83, 9, .10);
+  --bad: #b83d2e;  --bad-l: rgba(184, 61, 46, .09);
+
+  --sh-1: 0 1px 0 rgba(255, 255, 255, .9);
+  --sh-2: 0 18px 42px -22px rgba(15, 27, 52, .20), 0 1px 0 rgba(255, 255, 255, .9) inset;
+  --sh-3: 0 26px 60px -28px rgba(15, 27, 52, .26), 0 1px 0 rgba(255, 255, 255, .95) inset;
+
+  --glass: rgba(255, 253, 248, .76);
+  --glass-top: rgba(255, 255, 255, .95);
+  --halo-warm: rgba(212, 175, 55, .18);
+  --halo-lapis: rgba(35, 67, 117, .14);
+  --halo-malachite: rgba(15, 90, 80, .10);
+  --halo-cinnabar: rgba(184, 61, 46, .10);
+  --on-art: #f7f4ec;
+}
+
+/* ============ 2. 底子：环境光 + 字体 ============ */
+/* 走纸纹：两张径向晕开当作「岩彩渗化」，再叠一层极淡的斜向纹 */
+body {
+  font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+  color: var(--ink);
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(78% 54% at 8% -6%, var(--halo-lapis) 0%, transparent 62%),
+    radial-gradient(62% 44% at 96% 4%, var(--halo-warm) 0%, transparent 60%),
+    radial-gradient(70% 50% at 62% 108%, var(--halo-malachite) 0%, transparent 64%),
+    radial-gradient(50% 36% at 22% 86%, var(--halo-cinnabar) 0%, transparent 66%);
+  background-attachment: fixed;
+  background-repeat: no-repeat;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* 首页/相册页那条细细的斜纹，模拟绢面 */
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  opacity: .5;
+  background-image: repeating-linear-gradient(115deg, rgba(255, 255, 255, .028) 0 1px, transparent 1px 9px);
+  mix-blend-mode: soft-light;
+}
+
+/* 内容层压在环境光之上；左轨自己的定位由 style.css 决定，这里只提层级 */
+.shell, .auth { position: relative; z-index: 1; }
+.rail { z-index: 2; }
+
+h1, h2, h3, .serif {
+  font-family: "Source Han Serif SC", "Songti SC", "STSong", "Noto Serif CJK SC", Georgia, serif;
+  letter-spacing: .2px;
+}
+
+a { color: var(--accent); }
+a:hover { color: var(--accent-d); }
+
+::selection { background: var(--accent-l); color: var(--ink); }
+
+/* 滚动条也压成窄的，别抢画面 */
+* { scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
+*::-webkit-scrollbar { width: 8px; height: 8px; }
+*::-webkit-scrollbar-thumb { background: var(--line-2); border-radius: 99px; }
+*::-webkit-scrollbar-track { background: transparent; }
+
+/* ============ 3. 外壳：左轨 + 顶栏 ============ */
+.rail {
+  width: var(--rail);
+  background: linear-gradient(180deg, rgba(255, 255, 255, .04), transparent 40%), var(--glass);
+  border-right: 1px solid var(--line);
+  -webkit-backdrop-filter: blur(18px) saturate(1.1);
+  backdrop-filter: blur(18px) saturate(1.1);
+}
+
+.rail .mark {
+  width: 34px; height: 34px; border-radius: 11px;
+  font-family: "Source Han Serif SC", "Songti SC", serif;
+  font-size: 16px; letter-spacing: 0;
+  background: var(--accent-l);
+  border: 1px solid var(--line-2);
+  color: var(--accent);
+  box-shadow: inset 0 1px 0 var(--glass-top);
+}
+.rail .mark:hover { color: var(--accent-d); border-color: var(--accent-m); }
+
+.rail .it {
+  border-radius: 12px;
+  color: var(--muted);
+  transition: background .18s, color .18s, box-shadow .18s;
+}
+.rail .it:hover { background: var(--surface-3); color: var(--ink); }
+.rail .it.on {
+  background: var(--accent-l);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+}
+.rail .sep { background: var(--line); }
+
+/* 顶栏：一条悬浮的玻璃胶囊 */
+.topbar {
+  background: var(--glass);
+  border-bottom: 1px solid var(--line);
+  -webkit-backdrop-filter: blur(20px) saturate(1.12);
+  backdrop-filter: blur(20px) saturate(1.12);
+  box-shadow: 0 1px 0 var(--glass-top) inset;
+}
+.topbar .crumb b { font-family: "Source Han Serif SC", "Songti SC", serif; font-size: 14.5px; letter-spacing: .3px; }
+
+.searchbox {
+  background: var(--surface-3);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  transition: border-color .2s, box-shadow .2s;
+}
+.searchbox:focus-within { border-color: var(--accent-m); box-shadow: 0 0 0 3px var(--accent-l); }
+.searchbox input { color: var(--ink); }
+.searchbox input::placeholder { color: var(--faint); }
+.searchbox kbd {
+  background: var(--surface-2); color: var(--faint);
+  border: 1px solid var(--line); border-radius: 5px;
+}
+
+.avatar {
+  background: var(--accent-l);
+  color: var(--accent);
+  border: 1px solid var(--line-2);
+  font-family: "Source Han Serif SC", "Songti SC", serif;
+}
+
+/* ============ 4. 页头与统计 ============ */
+.pagehead h1 { font-size: 27px; font-weight: 600; letter-spacing: .5px; }
+.pagehead .sub { color: var(--muted); font-size: 12.5px; }
+.pagehead .sub b, .pagehead .sub strong { color: var(--ink-2); }
+
+.stats {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  box-shadow: var(--sh-1);
+}
+.stats .s { border-right: 1px solid var(--line); }
+.stats b { font-family: "Source Han Serif SC", "Songti SC", serif; font-size: 21px; font-weight: 600; }
+.stats .s.accent b { color: var(--accent); }
+
+/* ============ 5. 卡片与网格 ============ */
+.album {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-xl);
+  overflow: hidden;
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  box-shadow: var(--sh-1);
+  transition: transform .28s cubic-bezier(.2, .7, .25, 1), box-shadow .28s, border-color .28s;
+}
+.album:hover {
+  transform: translateY(-4px);
+  border-color: var(--accent-m);
+  box-shadow: var(--sh-3);
+  color: inherit;
+}
+.album .cover { background: var(--surface-3); }
+.album .cover::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(180deg, transparent 52%, rgba(4, 9, 20, .55) 100%);
+}
+html.light .album .cover::after { background: linear-gradient(180deg, transparent 58%, rgba(15, 27, 52, .34) 100%); }
+.album .body { padding: 13px 15px 15px; }
+.album .body h3 { font-size: 16.5px; font-weight: 600; letter-spacing: .3px; }
+.album .meta { color: var(--muted); font-size: 11.5px; }
+.album .badge, .album .viscorner {
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  border: 1px solid var(--line-2);
+  color: var(--on-art);
+  background: rgba(10, 18, 32, .46);
+}
+html.light .album .badge, html.light .album .viscorner { color: #fff; background: rgba(15, 27, 52, .40); }
+
+.new-album {
+  border: 1px dashed var(--line-2);
+  border-radius: var(--r-xl);
+  color: var(--muted);
+  background: color-mix(in srgb, var(--surface) 60%, transparent);
+  transition: border-color .25s, color .25s, background .25s, transform .25s;
+}
+.new-album:hover { border-color: var(--accent-m); color: var(--accent); background: var(--surface); transform: translateY(-3px); }
+.new-album .plus {
+  background: var(--accent-l);
+  border: 1px solid var(--line-2);
+  color: var(--accent);
+  border-radius: 999px;
+}
+
+.card, .tablecard, .ovgrid .ovcard, .favcard, .spcard {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  box-shadow: var(--sh-1);
+}
+.card .hd, .card .foot { border-color: var(--line); }
+.card .hd { font-weight: 600; }
+
+/* ============ 6. 左侧大类别列 ============ */
+.catrail { border-right: 0; }
+.cattile {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  color: var(--ink-2);
+  transition: border-color .22s, box-shadow .22s, transform .22s, background .22s;
+}
+.cattile:hover { border-color: var(--accent-m); transform: translateX(2px); box-shadow: var(--sh-2); }
+.cattile.on {
+  background: var(--accent-l);
+  border-color: var(--accent-m);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--line-2), var(--sh-2);
+}
+.cattile .cico {
+  background: var(--accent-l);
+  border: 1px solid var(--line);
+  color: var(--accent);
+  border-radius: 12px;
+}
+.cattile .cn { font-family: "Source Han Serif SC", "Songti SC", serif; font-size: 13px; letter-spacing: .2px; }
+.catdiv { background: var(--line); }
+
+/* ============ 7. 按钮 / 胶囊 / 表单 ============ */
+.btn {
+  border-radius: 999px;
+  border-color: var(--line);
+  background: var(--surface-3);
+  color: var(--ink-2);
+  transition: border-color .2s, color .2s, background .2s, transform .12s;
+}
+.btn:hover { border-color: var(--accent-m); color: var(--accent); background: var(--accent-l); }
+.btn:active { transform: scale(.985); }
+
+.btn-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+  box-shadow: 0 8px 22px -12px var(--accent-m), inset 0 1px 0 rgba(255, 255, 255, .35);
+}
+.btn-primary:hover { background: var(--accent-d); border-color: var(--accent-d); color: var(--on-accent); }
+
+.btn-ghost { background: transparent; border-color: transparent; }
+.btn-ghost:hover { background: var(--surface-3); color: var(--ink); }
+
+.btn-danger { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 34%, transparent); background: var(--bad-l); }
+.btn-danger:hover { background: color-mix(in srgb, var(--bad) 18%, transparent); color: var(--bad); border-color: var(--bad); }
+
+.chip { border-radius: 999px; }
+.chip.blue { background: var(--accent-l); color: var(--accent); }
+.chip.line { border-color: var(--line-2); color: var(--muted); }
+.chip.ghost { background: var(--surface-3); color: var(--muted); }
+
+.vistag { border-radius: 999px; }
+.vistag.pub { background: var(--ok-l); color: var(--ok); }
+.vistag { background: var(--surface-3); color: var(--muted); }
+
+.codechip, .pendtag, .rolechip { border-radius: 999px; }
+.codechip { background: var(--accent-l); color: var(--accent); border: 1px solid var(--line); }
+.pendtag { background: var(--warn-l); color: var(--warn); }
+.rolechip { background: var(--surface-3); color: var(--muted); border: 1px solid var(--line); }
+.rolechip.adm { background: var(--accent-l); color: var(--accent); border-color: var(--line-2); }
+
+.input, select.input, textarea.input {
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  color: var(--ink);
+}
+.input::placeholder { color: var(--faint); }
+.input:focus {
+  border-color: var(--accent-m);
+  box-shadow: 0 0 0 3px var(--accent-l);
+  outline: none;
+}
+.field label { color: var(--muted); }
+
+.viewtabs { background: var(--surface-3); border: 1px solid var(--line); border-radius: 999px; padding: 3px; }
+.viewtabs a { border-radius: 999px; color: var(--muted); }
+.viewtabs a.on { background: var(--surface-2); color: var(--accent); box-shadow: var(--sh-1); }
+
+/* ============ 8. 表格 ============ */
+.tablecard { overflow: hidden; }
+table thead th {
+  background: var(--surface-3);
+  color: var(--muted);
+  font-weight: 500;
+  border-bottom: 1px solid var(--line);
+}
+table tbody td { border-bottom: 1px solid var(--line); color: var(--ink-2); }
+table tbody tr:hover { background: var(--accent-l); }
+table tbody tr:last-child td { border-bottom: 0; }
+
+/* ============ 9. 弹窗 / 灯箱 / 提示 ============ */
+.modal, #modal { -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
+#modal, .modal-mask { background: rgba(4, 9, 20, .58) !important; }
+html.light #modal, html.light .modal-mask { background: rgba(28, 40, 58, .30) !important; }
+
+.modal .card, #modal .card {
+  background: var(--surface-solid) !important;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-xl);
+  box-shadow: var(--sh-3);
+}
+
+.toast, #toast {
+  border-radius: 999px;
+  box-shadow: 0 14px 34px -18px rgba(2, 6, 16, .8);
+}
+
+/* ============ 10. 页脚 ============ */
+.footer {
+  border-top: 1px solid var(--line);
+  color: var(--faint);
+  font-size: 11.5px;
+}
+.footer .end { color: var(--faint); }
+
+/* ============ 11. 登录 / 注册：宣纸 + 岩彩 ============ */
+.auth { background: var(--bg); }
+.auth-main {
+  background:
+    radial-gradient(80% 60% at 50% -10%, var(--halo-warm) 0%, transparent 58%),
+    var(--bg);
+}
+.auth-form {
+  background: var(--surface-solid);
+  border: 1px solid var(--line);
+  border-radius: var(--r-xl);
+  box-shadow: var(--sh-3);
+}
+.auth-form h1 { font-size: 27px; font-weight: 600; }
+.auth-form .eyebrow { color: var(--accent); letter-spacing: .16em; text-transform: uppercase; font-size: 10.5px; }
+.auth-form .tip { color: var(--muted); }
+.auth-art { background: #0a1322; }
+.auth-art .bline .mark {
+  background: rgba(229, 192, 123, .16);
+  border: 1px solid rgba(229, 192, 123, .38);
+  color: #f0d29a;
+  border-radius: 10px;
+  font-family: "Source Han Serif SC", "Songti SC", serif;
+}
+.auth-art h2 { font-family: "Source Han Serif SC", "Songti SC", serif; font-weight: 600; }
+
+/* 站点首页（index.html）的卡片 */
+.sitecard, .homecard, .entry {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+
+/* ============ 12. 深浅切换按钮 ============ */
+.sg-theme {
+  width: 32px; height: 32px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface-3);
+  color: var(--ink-2);
+  cursor: pointer;
+  transition: border-color .2s, color .2s, background .2s, transform .2s;
+}
+.sg-theme:hover { border-color: var(--accent-m); color: var(--accent); background: var(--accent-l); transform: rotate(-12deg); }
+.sg-theme svg { width: 15px; height: 15px; }
+.sg-theme-float { position: fixed; right: 14px; bottom: 14px; z-index: 90; }
+
+/* 让深色下的图片别过曝 */
+html.dark .album .cover > img,
+html.dark .photoimg { filter: saturate(1.02) brightness(.97); }
+
+/* ============ 13. 零碎修补 ============ */
+/* 单机演示那条黄带：跟着主题走，别在深色里扎眼 */
+#appDemoBar {
+  background: var(--surface-solid) !important;
+  color: var(--muted) !important;
+  border-bottom: 1px solid var(--line);
+  box-shadow: none !important;
+  font-size: 12px !important;
+}
+#appDemoBar a { color: var(--accent) !important; }
+#appDemoBar b { color: var(--ink-2) !important; }
+
+/* 左轨文字抬高一点对比度，深色下不至于糊成一片 */
+.rail .it { color: var(--muted); }
+.rail .it:hover { color: var(--ink); }
+.rail .it.on { color: var(--accent); }
+
+/* 类别块选中态：金底上的图标要用深色字，白字在金色上根本看不清 */
+.cattile.on .cico { color: var(--on-accent); }
+html.light .cattile.on .cico { color: #fff; }
+
+/* 相册卡片底部两行小字，稍微提亮 */
+.album .meta, .album .meta2 { color: var(--ink-2); opacity: .78; }
+.album .body h3 { color: var(--ink); }
+
+/* 有顶栏的页面，内容别贴着玻璃条 */
+.topbar { padding-left: 22px; padding-right: 22px; }
+
+/* ============ 14. 老样式里写死浅底的，统一改回令牌 ============ */
+.searchbox input:focus { background: transparent; box-shadow: none; }
+.searchbox kbd { background: var(--surface-2); border-color: var(--line); }
+.avatar.gray { background: var(--surface-3); color: var(--muted); }
+
+.seg a.on, .seg button.on { background: var(--surface-2); color: var(--accent); }
+.album .quick .qa:hover { background: var(--surface-2); }
+.new-album .plus { background: var(--accent-l); }
+.new-album:hover { background: var(--surface); }
+
+.pills a { background: var(--surface-3); }
+.pills a.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.pills a.on .n { color: var(--on-accent); opacity: .7; }
+
+.pager .pg { background: var(--surface-3); }
+.pager .pg.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.pager .pg.on:hover { color: var(--on-accent); }
+
+tbody tr:hover td { background: var(--accent-l); }
+thead th { background: var(--surface-3); color: var(--muted); }
+.bar { background: var(--surface-3); }
+
+.stage .navb:hover { background: var(--surface-2); color: var(--accent); }
+.dropzone:hover { background: var(--surface-2); }
+.auth-form .field .with-icon .input { background: var(--surface-2); border-color: var(--line); }
+.auth-form .field .with-icon .input:focus { background: var(--surface-2); }
+.peek:hover { background: var(--surface-3); color: var(--ink); }
+.peek {
+  background: var(--surface-2);
+  border-color: var(--line);
+  color: var(--ink-2);
+  border-radius: 8px;
+}
+.peek code, .peek b { color: var(--ink); }
+.demo-tip { background: var(--surface-3); border-color: var(--line); }
+.empty .ico { background: var(--surface-3); border-color: var(--line); }
+
+/* 相册详情：身份条、内类别条、成员区 */
+.rolebar { background: var(--accent-l); border-color: var(--line-2); color: var(--ink-2); }
+.acatbar {
+  background: var(--surface-solid);
+  border: 1px solid var(--line-2);
+  box-shadow: inset 0 1px 0 var(--glass-top);
+}
+.acat { color: var(--muted); }
+.acat span { color: var(--faint); }
+.acat:hover { background: var(--surface-3); color: var(--ink); }
+.acat.on { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.acat.on span { color: var(--on-accent); opacity: .72; }
+.acat-del:hover { background: color-mix(in srgb, var(--bad) 24%, transparent); color: var(--bad); }
+.acat-add { color: var(--muted); border-color: var(--line-2); }
+.acat-add:hover { color: var(--accent); border-color: var(--accent-m); }
+
+.mzone { background: var(--surface); border-color: var(--line-2); }
+.mzempty { color: var(--faint); }
+
+/* 照片墙末尾那个「传照片进来」 */
+.ph-add {
+  background: color-mix(in srgb, var(--surface) 60%, transparent);
+  border-color: var(--line-2);
+  border-radius: var(--r-lg);
+  color: var(--muted);
+}
+.ph-add:hover { background: var(--surface); border-color: var(--accent-m); color: var(--accent); }
+.ph-add .plus { background: var(--accent-l); border-color: var(--line-2); color: var(--accent); }
+
+/* 照片方块本身跟着圆角走，深色下压一层玻璃 */
+.ph { border-radius: var(--r-lg); box-shadow: var(--sh-1); }
+.ph:hover { box-shadow: var(--sh-2); }
+
+/* 后台的筛选胶囊 */
+.scope { background: var(--surface-3); border: 1px solid var(--line); border-radius: 999px; }
+.scope a { border-radius: 999px; color: var(--ink-2); }
+.scope a.on { background: var(--accent); color: var(--on-accent); box-shadow: none; }
+.scope a.on .n { color: var(--on-accent); opacity: .7; }
+.scope a:hover { color: var(--accent); }
+.scope a.on:hover { color: var(--on-accent); }
+
+/* 登录/注册页：style.css 里 label 与演示账号按钮是硬编码深蓝/白底，深色下看不清 */
+.auth-form .field > label { color: var(--muted); }
+.auth-form .field .with-icon .ic { color: var(--faint); }
+.auth-form .field .with-icon:focus-within .ic { color: var(--accent); }
+.demo-tip button { background: var(--surface-3); border-color: var(--line-2); color: var(--ink-2); }
+.demo-tip .dt-hd { color: var(--faint); }
+.demo-tip .dt-row b { color: var(--muted); }
+
+/* 照片大图左右翻页按钮：默认是白底浅字，深色下换成深底亮字 */
+.stage .navb { background: var(--surface-solid); color: var(--ink); border: 1px solid var(--line-2); }
+.stage .navb:hover { background: var(--surface-3); color: var(--accent-d); }
+.album .body .chip.cat-pick:hover { background: var(--accent-l); color: var(--accent); }
