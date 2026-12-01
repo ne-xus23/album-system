@@ -16,5 +16,9 @@ public record PhotoView(
         String ownerNickname,
         boolean mine,
         int status,
-        int commentCount) {
+        int commentCount,
+        Long prevId,
+        Long nextId,
+        Integer albumIndex,
+        Integer albumTotal) {
 }

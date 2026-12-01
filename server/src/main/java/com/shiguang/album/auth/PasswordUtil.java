@@ -32,6 +32,18 @@ public final class PasswordUtil {
     }
 
     public static boolean matches(String email, String raw, String stored) {
-        return stored != null && stored.equalsIgnoreCase(hash(email, raw));
+        if (email == null || raw == null || stored == null) {
+            return false;
+        }
+        return constantTimeEquals(stored, hash(email, raw));
+    }
+
+    public static boolean constantTimeEquals(String a, String b) {
+        if (a == null || b == null) {
+            return false;
+        }
+        return MessageDigest.isEqual(
+                a.toLowerCase(Locale.ROOT).getBytes(StandardCharsets.UTF_8),
+                b.toLowerCase(Locale.ROOT).getBytes(StandardCharsets.UTF_8));
     }
 }

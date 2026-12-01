@@ -2,6 +2,7 @@ package com.shiguang.album.web;
 
 import com.shiguang.album.auth.SessionUid;
 import com.shiguang.album.common.ApiResponse;
+import com.shiguang.album.common.BizException;
 import com.shiguang.album.common.PageResult;
 import com.shiguang.album.service.AlbumService;
 import com.shiguang.album.service.PhotoService;
@@ -40,9 +41,15 @@ public class AlbumController {
         return ApiResponse.ok(albums.list(SessionUid.of(session)));
     }
 
+    @GetMapping("/public")
+    public ApiResponse<List<AlbumView>> listPublic(@RequestParam(required = false) Long categoryId,
+                                                   HttpSession session) {
+        return ApiResponse.ok(albums.listPublic(SessionUid.of(session), categoryId));
+    }
+
     @PostMapping
     public ApiResponse<AlbumView> create(@RequestBody Reqs.AlbumBody body, HttpSession session) {
-        return ApiResponse.ok(albums.create(SessionUid.of(session), body.name(), body.categoryId()));
+        return ApiResponse.ok(albums.create(SessionUid.of(session), body.name(), body.categoryId(), body.visibility()));
     }
 
     @GetMapping("/{id}")
@@ -53,7 +60,7 @@ public class AlbumController {
     @PutMapping("/{id}")
     public ApiResponse<AlbumView> rename(@PathVariable long id, @RequestBody Reqs.AlbumBody body,
                                          HttpSession session) {
-        return ApiResponse.ok(albums.rename(SessionUid.of(session), id, body.name(), body.categoryId()));
+        return ApiResponse.ok(albums.rename(SessionUid.of(session), id, body.name(), body.categoryId(), body.visibility()));
     }
 
     @DeleteMapping("/{id}")
@@ -64,6 +71,9 @@ public class AlbumController {
 
     @PutMapping("/{id}/cover")
     public ApiResponse<Void> cover(@PathVariable long id, @RequestBody Reqs.Cover body, HttpSession session) {
+        if (body == null || body.photoId() == null) {
+            throw new BizException(400, "请指定封面照片");
+        }
         albums.setCover(SessionUid.of(session), id, body.photoId());
         return ApiResponse.ok();
     }

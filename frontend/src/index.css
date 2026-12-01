@@ -1,0 +1,225 @@
+@import "tailwindcss";
+
+@theme {
+  --color-canvas: var(--sg-canvas);
+  --color-void: var(--sg-void);
+  --color-surface: var(--sg-surface);
+  --color-surface-high: var(--sg-surface-high);
+  --color-ink: var(--sg-ink);
+  --color-ink-secondary: var(--sg-ink-secondary);
+  --color-muted: var(--sg-muted);
+  --color-accent: var(--sg-accent);
+  --color-accent-soft: var(--sg-accent-soft);
+  --color-on-accent: var(--sg-on-accent);
+  --color-hairline: var(--sg-hairline);
+  --color-hairline-strong: var(--sg-hairline-strong);
+  --color-status-public: var(--sg-public);
+  --color-status-warn: var(--sg-warn);
+  --color-status-danger: var(--sg-danger);
+
+  --font-serif: "Source Han Serif SC", "Songti SC", "STSong", "Noto Serif CJK SC", "SimSun", Georgia, serif;
+  --font-sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: "Cascadia Code", "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+}
+
+/* Dunhuang Lapis & Mineral Gold Foil (Default — 敦煌群青·撒金岩彩境) */
+:root,
+html.dark {
+  color-scheme: dark;
+  --sg-canvas: #080e1b;
+  --sg-void: #0b1426;
+  --sg-surface: rgba(15, 27, 52, 0.65);
+  --sg-surface-high: rgba(18, 33, 61, 0.82);
+  --sg-ink: #f0f3f8;
+  --sg-ink-secondary: #c7d0de;
+  --sg-muted: #7f8ea3;
+  --sg-accent: #e5c07b;
+  --sg-accent-soft: rgba(229, 192, 123, 0.16);
+  --sg-on-accent: #2a1d05;
+  --sg-hairline: rgba(229, 192, 123, 0.2);
+  --sg-hairline-strong: rgba(229, 192, 123, 0.38);
+  --sg-public: #34d399;
+  --sg-warn: #f5c26b;
+  --sg-danger: #f87171;
+  --sg-glass-bg: rgba(15, 27, 52, 0.65);
+  --sg-glass-pill: rgba(14, 25, 48, 0.62);
+  --sg-glass-top: rgba(245, 222, 168, 0.44);
+  --sg-shadow-card: 0 20px 50px rgba(4, 9, 20, 0.72), inset 0 1px 0 rgba(245, 222, 168, 0.22);
+  --sg-shadow-hover: 0 28px 65px -15px rgba(2, 6, 16, 0.9), 0 0 36px -6px rgba(212, 175, 55, 0.28);
+  --sg-halo-warm: rgba(212, 175, 55, 0.28);
+  --sg-halo-cinnabar: rgba(184, 61, 46, 0.16);
+  --sg-halo-lapis: rgba(26, 50, 90, 0.58);
+  --sg-halo-malachite: rgba(15, 56, 48, 0.48);
+}
+
+/* Warm Mineral Paper Twin (Light Mode — 宣纸岩彩浅色孪生) */
+html.light {
+  color-scheme: light;
+  --sg-canvas: #f5f2eb;
+  --sg-void: #eae4d8;
+  --sg-surface: rgba(255, 253, 248, 0.78);
+  --sg-surface-high: rgba(255, 254, 250, 0.92);
+  --sg-ink: #162238;
+  --sg-ink-secondary: #3f4e68;
+  --sg-muted: #6e7b91;
+  --sg-accent: #1d4e7a;
+  --sg-accent-soft: rgba(29, 78, 122, 0.12);
+  --sg-on-accent: #f8f6f0;
+  --sg-hairline: rgba(29, 78, 122, 0.14);
+  --sg-hairline-strong: rgba(29, 78, 122, 0.26);
+  --sg-public: #0f766e;
+  --sg-warn: #b45309;
+  --sg-danger: #b83d2e;
+  --sg-glass-bg: rgba(255, 253, 248, 0.76);
+  --sg-glass-pill: rgba(255, 253, 248, 0.82);
+  --sg-glass-top: rgba(255, 255, 255, 0.95);
+  --sg-shadow-card: 0 18px 42px -18px rgba(15, 27, 52, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  --sg-shadow-hover: 0 24px 54px -18px rgba(29, 78, 122, 0.24), inset 0 1px 0 rgba(255, 255, 255, 1);
+  --sg-halo-warm: rgba(212, 175, 55, 0.2);
+  --sg-halo-cinnabar: rgba(184, 61, 46, 0.12);
+  --sg-halo-lapis: rgba(35, 67, 117, 0.16);
+  --sg-halo-malachite: rgba(42, 122, 107, 0.18);
+}
+
+@layer base {
+  html {
+    scrollbar-gutter: stable;
+  }
+
+  html,
+  body {
+    margin: 0;
+    padding: 0;
+    min-height: 100dvh;
+    background-color: var(--sg-canvas);
+    color: var(--sg-ink);
+    font-family: var(--font-sans);
+    overscroll-behavior: none;
+    transition: background-color 0.45s cubic-bezier(0.22, 1, 0.36, 1), color 0.35s ease;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Dunhuang Ultramarine Mineral & Gold Frosted Surfaces */
+.glass-surface {
+  background: var(--sg-glass-bg);
+  backdrop-filter: blur(28px) saturate(135%);
+  -webkit-backdrop-filter: blur(28px) saturate(135%);
+  border: 1px solid var(--sg-hairline);
+  border-top-color: var(--sg-glass-top);
+  box-shadow: var(--sg-shadow-card);
+}
+
+.glass-pill {
+  background: var(--sg-glass-pill);
+  backdrop-filter: blur(24px) saturate(130%);
+  -webkit-backdrop-filter: blur(24px) saturate(130%);
+  border: 1px solid var(--sg-hairline);
+  border-top-color: var(--sg-glass-top);
+}
+
+.glass-card-hover {
+  transition: transform 0.5s cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 0.4s ease,
+    box-shadow 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.glass-card-hover:hover {
+  border-color: rgba(229, 192, 123, 0.58);
+  border-top-color: rgba(255, 235, 185, 0.82);
+  box-shadow: var(--sg-shadow-hover);
+  transform: translateY(-4px);
+}
+
+.hero-glow-halo {
+  box-shadow: 0 0 84px -10px rgba(212, 175, 55, 0.3), 0 0 130px 18px rgba(184, 61, 46, 0.16);
+}
+
+html.light .hero-glow-halo {
+  box-shadow: 0 22px 54px -18px rgba(15, 27, 52, 0.2), 0 0 50px -10px rgba(212, 175, 55, 0.2);
+}
+
+/* GPU-accelerated Mineral Pigment & Gold Foil Wave Animations */
+@keyframes waveSlow {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scaleY(1);
+    opacity: 0.68;
+  }
+  50% {
+    transform: translate3d(0, -16px, 0) scaleY(1.03);
+    opacity: 0.96;
+  }
+}
+
+@keyframes waveFloat {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(24px, -18px, 0) scale(1.06);
+  }
+}
+
+@keyframes goldFoilShimmer {
+  0%,
+  100% {
+    opacity: 0.24;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.52;
+    transform: scale(1.03);
+  }
+}
+
+.animate-wave-slow {
+  animation: waveSlow 14s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.animate-wave-float {
+  animation: waveFloat 18s ease-in-out infinite;
+  will-change: transform;
+}
+
+.animate-wave-reverse {
+  animation: waveSlow 20s ease-in-out infinite reverse;
+  will-change: transform, opacity;
+}
+
+.animate-gold-shimmer {
+  animation: goldFoilShimmer 9s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-wave-slow,
+  .animate-wave-float,
+  .animate-wave-reverse,
+  .animate-gold-shimmer {
+    animation: none;
+  }
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--sg-hairline-strong);
+  border-radius: 999px;
+}

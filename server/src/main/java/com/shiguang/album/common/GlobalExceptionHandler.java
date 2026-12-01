@@ -2,13 +2,17 @@ package com.shiguang.album.common;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 @RestControllerAdvice
@@ -30,7 +34,23 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ResponseEntity<ApiResponse<Void>> onTooLarge(MaxUploadSizeExceededException e) {
-        return ResponseEntity.badRequest().body(ApiResponse.fail(400, "文件超过 10 MB，请压缩后再传"));
+        return ResponseEntity.badRequest().body(ApiResponse.fail(400, "单张不超过 10 MB、单次合计不超过 60 MB"));
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ApiResponse<Void>> onUnreadableBody(HttpMessageNotReadableException e) {
+        return ResponseEntity.badRequest().body(ApiResponse.fail(400, "请求格式不对"));
+    }
+
+    @ExceptionHandler({MissingServletRequestPartException.class, MissingServletRequestParameterException.class})
+    public ResponseEntity<ApiResponse<Void>> onMissingParam(Exception e) {
+        return ResponseEntity.badRequest().body(ApiResponse.fail(400, "缺少必要请求参数"));
+    }
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ApiResponse<Void>> onDataConflict(DataIntegrityViolationException e) {
+        log.warn("数据完整性冲突: {}", e.getMostSpecificCause().getMessage());
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(ApiResponse.fail(409, "数据冲突，请刷新重试"));
     }
 
     /** 路径里的 id 传了非数字，属于调用方问题，不该算 500 */

@@ -12,6 +12,10 @@ public interface PhotoRepository {
 
     Optional<Photo> findById(long id);
 
+    Optional<Photo> findByFileKey(String fileKey);
+
+    Optional<Photo> findByThumbKey(String thumbKey);
+
     List<Photo> pageByAlbum(long albumId, int status, int offset, int limit);
 
     int countByAlbum(long albumId, int status);
@@ -21,6 +25,10 @@ public interface PhotoRepository {
     int countRecycle(long ownerId);
 
     void updateStatus(long id, int status, LocalDateTime deletedAt);
+
+    void softDeleteByAlbum(long albumId, LocalDateTime deletedAt);
+
+    List<Long> listIdsByAlbum(long albumId);
 
     List<Photo> findExpired(LocalDateTime before, int limit);
 

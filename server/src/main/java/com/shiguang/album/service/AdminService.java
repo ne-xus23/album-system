@@ -34,7 +34,10 @@ public class AdminService {
         if (status != 0 && status != 1) {
             throw new BizException("状态值不对");
         }
-        users.findById(targetId).orElseThrow(() -> new BizException(404, "用户不存在"));
+        User target = users.findById(targetId).orElseThrow(() -> new BizException(404, "用户不存在"));
+        if (target.isAdmin()) {
+            throw new BizException("管理员账号不能被停用");
+        }
         users.updateStatus(targetId, status);
     }
 }

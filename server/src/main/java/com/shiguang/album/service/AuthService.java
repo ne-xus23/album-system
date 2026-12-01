@@ -1,26 +1,33 @@
 package com.shiguang.album.service;
 
-import com.shiguang.album.common.BizException;
 import com.shiguang.album.auth.PasswordUtil;
+import com.shiguang.album.auth.ResetCodeStore;
+import com.shiguang.album.common.BizException;
 import com.shiguang.album.domain.User;
 import com.shiguang.album.repository.LoginLogRepository;
 import com.shiguang.album.repository.UserRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Locale;
 import java.util.regex.Pattern;
 
 @Service
 public class AuthService {
 
+    private static final Logger log = LoggerFactory.getLogger(AuthService.class);
     private static final Pattern EMAIL = Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
 
     private final UserRepository users;
     private final LoginLogRepository loginLogs;
+    private final ResetCodeStore resetCodes;
 
-    public AuthService(UserRepository users, LoginLogRepository loginLogs) {
+    public AuthService(UserRepository users, LoginLogRepository loginLogs, ResetCodeStore resetCodes) {
         this.users = users;
         this.loginLogs = loginLogs;
+        this.resetCodes = resetCodes;
     }
 
     @Transactional
@@ -71,7 +78,7 @@ public class AuthService {
     }
 
     @Transactional
-    public void changePassword(long uid, String oldRaw, String newRaw) {
+    public String changePassword(long uid, String oldRaw, String newRaw) {
         User user = require(uid);
         if (!PasswordUtil.matches(user.email(), oldRaw, user.pwdHash())) {
             throw new BizException("原密码不对");
@@ -80,16 +87,43 @@ public class AuthService {
         if (oldRaw.equals(newRaw)) {
             throw new BizException("新密码和原密码一样");
         }
-        users.updatePassword(uid, PasswordUtil.hash(user.email(), newRaw));
+        String newHash = PasswordUtil.hash(user.email(), newRaw);
+        users.updatePassword(uid, newHash);
+        return newHash;
     }
 
-    /** 忘记密码：演示版不做邮件，直接按邮箱重置成一个固定密码，界面上写清楚。 */
+    /** 申请找回密码验证码：不暴露邮箱是否存在、是否停用或是否管理员。 */
+    public void requestResetCode(String email) {
+        if (email == null || email.isBlank()) {
+            return;
+        }
+        String mail = email.trim().toLowerCase(Locale.ROOT);
+        if (!EMAIL.matcher(mail).matches()) {
+            return;
+        }
+        users.findByEmail(mail)
+                .filter(u -> u.isEnabled() && !u.isAdmin())
+                .ifPresent(u -> {
+                    String code = resetCodes.issue(mail);
+                    log.warn("[模拟邮件] 找回密码邮箱={} 验证码={}（10分钟有效）", mail, code);
+                });
+    }
+
+    /** 忘记密码：校验 6 位一次性验证码，且不对未知邮箱/停用账号/管理员泄露枚举信息。 */
     @Transactional
-    public void resetByEmail(String email, String newRaw) {
-        String mail = normalizeEmail(email);
-        User user = users.findByEmail(mail)
-                .orElseThrow(() -> new BizException(404, "这个邮箱没注册过"));
+    public void resetByCode(String email, String code, String newRaw) {
         checkPassword(newRaw);
+        if (email == null || email.isBlank() || code == null || code.isBlank()) {
+            throw new BizException(400, "验证码不正确或已过期");
+        }
+        String mail = email.trim().toLowerCase(Locale.ROOT);
+        User user = users.findByEmail(mail).orElse(null);
+        if (user == null || !user.isEnabled() || user.isAdmin()) {
+            throw new BizException(400, "验证码不正确或已过期");
+        }
+        if (!resetCodes.verifyAndConsume(mail, code)) {
+            throw new BizException(400, "验证码不正确或已过期");
+        }
         users.updatePassword(user.id(), PasswordUtil.hash(mail, newRaw));
     }
 
@@ -103,6 +137,6 @@ public class AuthService {
         if (email == null || email.isBlank()) {
             throw new BizException("邮箱不能空着");
         }
-        return email.trim().toLowerCase();
+        return email.trim().toLowerCase(Locale.ROOT);
     }
 }

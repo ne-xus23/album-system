@@ -53,12 +53,12 @@ public class CategoryController {
 
     @PostMapping("/admin/categories")
     public ApiResponse<Category> create(@RequestBody Reqs.CategoryBody body) {
-        return ApiResponse.ok(categories.create(body.name(), body.sortNo() == null ? 0 : body.sortNo()));
+        return ApiResponse.ok(categories.create(body.name(), body.sortNo()));
     }
 
     @PutMapping("/admin/categories/{id}")
     public ApiResponse<Category> rename(@PathVariable long id, @RequestBody Reqs.CategoryBody body) {
-        return ApiResponse.ok(categories.rename(id, body.name(), body.sortNo() == null ? 0 : body.sortNo()));
+        return ApiResponse.ok(categories.rename(id, body.name(), body.sortNo()));
     }
 
     /**

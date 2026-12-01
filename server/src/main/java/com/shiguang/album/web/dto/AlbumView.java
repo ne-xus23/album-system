@@ -6,6 +6,10 @@ public record AlbumView(
         Long categoryId,
         String categoryName,
         int photoCount,
+        int visibility,
+        Long ownerId,
+        String ownerNickname,
+        boolean mine,
         Long coverPhotoId,
         String coverUrl,
         String updatedAt) {

@@ -77,18 +77,30 @@ public class JdbcUserRepository implements UserRepository {
 
     @Override
     public List<User> search(String keyword, int offset, int limit) {
-        String like = "%" + (keyword == null ? "" : keyword.trim()) + "%";
+        String like = escapeLike(keyword);
         return jdbc.query(
-                "SELECT * FROM t_user WHERE email LIKE ? OR nickname LIKE ? ORDER BY id DESC LIMIT ? OFFSET ?",
+                "SELECT * FROM t_user WHERE email LIKE ? ESCAPE '\\' OR nickname LIKE ? ESCAPE '\\' "
+                        + "ORDER BY id DESC LIMIT ? OFFSET ?",
                 MAPPER, like, like, limit, offset);
     }
 
     @Override
     public int countSearch(String keyword) {
-        String like = "%" + (keyword == null ? "" : keyword.trim()) + "%";
+        String like = escapeLike(keyword);
         Integer n = jdbc.queryForObject(
-                "SELECT COUNT(*) FROM t_user WHERE email LIKE ? OR nickname LIKE ?",
+                "SELECT COUNT(*) FROM t_user WHERE email LIKE ? ESCAPE '\\' OR nickname LIKE ? ESCAPE '\\'",
                 Integer.class, like, like);
         return n == null ? 0 : n;
+    }
+
+    private String escapeLike(String keyword) {
+        if (keyword == null || keyword.isBlank()) {
+            return "%";
+        }
+        String escaped = keyword.trim()
+                .replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_");
+        return "%" + escaped + "%";
     }
 }

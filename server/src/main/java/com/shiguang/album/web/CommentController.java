@@ -28,8 +28,7 @@ public class CommentController {
 
     @GetMapping("/photos/{id}/comments")
     public ApiResponse<List<CommentView>> list(@PathVariable long id, HttpSession session) {
-        SessionUid.of(session);
-        return ApiResponse.ok(comments.list(id));
+        return ApiResponse.ok(comments.list(SessionUid.of(session), id));
     }
 
     @PostMapping("/photos/{id}/comments")

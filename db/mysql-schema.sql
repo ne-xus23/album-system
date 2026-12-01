@@ -35,11 +35,13 @@ CREATE TABLE IF NOT EXISTS t_album (
   category_id    BIGINT      DEFAULT NULL,
   cover_photo_id BIGINT      DEFAULT NULL COMMENT '冗余引用，故意不加外键',
   photo_count    INT         NOT NULL DEFAULT 0 COMMENT '冗余计数',
+  visibility     TINYINT     NOT NULL DEFAULT 0 COMMENT '0 仅自己可见 1 公开可见',
   status         TINYINT     NOT NULL DEFAULT 0 COMMENT '0 正常 1 已删',
   created_at     DATETIME    NOT NULL,
   updated_at     DATETIME    NOT NULL,
   PRIMARY KEY (id),
   KEY idx_album_owner (owner_id, status),
+  KEY idx_album_public (visibility, status, updated_at),
   CONSTRAINT fk_album_owner FOREIGN KEY (owner_id) REFERENCES t_user (id),
   CONSTRAINT fk_album_category FOREIGN KEY (category_id) REFERENCES t_category (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='相册';
@@ -62,6 +64,7 @@ CREATE TABLE IF NOT EXISTS t_photo (
   UNIQUE KEY uk_photo_key (file_key),
   KEY idx_photo_album (album_id, created_at),
   KEY idx_photo_status (status, deleted_at),
+  KEY idx_photo_thumb (thumb_key),
   CONSTRAINT fk_photo_album FOREIGN KEY (album_id) REFERENCES t_album (id),
   CONSTRAINT fk_photo_owner FOREIGN KEY (owner_id) REFERENCES t_user (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='照片';

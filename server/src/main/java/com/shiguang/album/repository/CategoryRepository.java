@@ -26,4 +26,6 @@ public interface CategoryRepository {
      * 删类别之前必须先做这一步：t_album.category_id 上有外键，直接删会被数据库拦下来。
      */
     int detachAlbums(long categoryId);
+
+    int maxSortNo();
 }

@@ -1,9 +1,11 @@
 package com.shiguang.album.service;
 
 import com.shiguang.album.common.BizException;
+import com.shiguang.album.domain.Album;
 import com.shiguang.album.domain.Comment;
 import com.shiguang.album.domain.CommentView;
 import com.shiguang.album.domain.Photo;
+import com.shiguang.album.repository.AlbumRepository;
 import com.shiguang.album.repository.CommentRepository;
 import com.shiguang.album.repository.PhotoRepository;
 import org.springframework.stereotype.Service;
@@ -16,17 +18,16 @@ public class CommentService {
 
     private final CommentRepository comments;
     private final PhotoRepository photos;
+    private final AlbumRepository albums;
 
-    public CommentService(CommentRepository comments, PhotoRepository photos) {
+    public CommentService(CommentRepository comments, PhotoRepository photos, AlbumRepository albums) {
         this.comments = comments;
         this.photos = photos;
+        this.albums = albums;
     }
 
-    public List<CommentView> list(long photoId) {
-        Photo photo = photos.findById(photoId).orElseThrow(() -> new BizException(404, "照片不存在"));
-        if (photo.status() != 0) {
-            throw new BizException(404, "照片不在正常状态");
-        }
+    public List<CommentView> list(long uid, long photoId) {
+        requireReadablePhoto(uid, photoId);
         return comments.listByPhoto(photoId);
     }
 
@@ -39,10 +40,7 @@ public class CommentService {
         if (text.length() > 500) {
             throw new BizException("评论最多 500 字");
         }
-        Photo photo = photos.findById(photoId).orElseThrow(() -> new BizException(404, "照片不存在"));
-        if (photo.status() != 0) {
-            throw new BizException("照片不在正常状态，评论不了");
-        }
+        requireReadablePhoto(uid, photoId);
 
         Long parent = null;
         if (parentId != null) {
@@ -68,9 +66,25 @@ public class CommentService {
     public void delete(long uid, long commentId, boolean admin) {
         Comment c = comments.findById(commentId)
                 .orElseThrow(() -> new BizException(404, "评论不存在"));
-        if (!admin && c.userId() != uid) {
+        Photo photo = photos.findById(c.photoId()).orElse(null);
+        boolean isPhotoOwner = photo != null && photo.ownerId() == uid;
+        if (!admin && c.userId() != uid && !isPhotoOwner) {
             throw new BizException(403, "只能删自己的评论");
         }
         comments.deleteById(commentId);
+    }
+
+    private void requireReadablePhoto(long uid, long photoId) {
+        Photo photo = photos.findById(photoId).orElseThrow(() -> new BizException(404, "照片不存在"));
+        if (photo.status() != 0) {
+            throw new BizException(404, "照片不在正常状态");
+        }
+        Album album = albums.findById(photo.albumId()).orElse(null);
+        if (album == null || album.status() != 0) {
+            throw new BizException(404, "所属相册不存在");
+        }
+        if (album.ownerId() != uid && !album.isPublic()) {
+            throw new BizException(403, "这张照片所在的相册未公开");
+        }
     }
 }

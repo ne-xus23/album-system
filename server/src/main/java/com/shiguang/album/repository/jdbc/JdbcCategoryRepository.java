@@ -83,4 +83,10 @@ public class JdbcCategoryRepository implements CategoryRepository {
                 "UPDATE t_album SET category_id = NULL, updated_at = ? WHERE category_id = ?",
                 Sql.ts(LocalDateTime.now()), categoryId);
     }
+
+    @Override
+    public int maxSortNo() {
+        Integer n = jdbc.queryForObject("SELECT COALESCE(MAX(sort_no), 0) FROM t_category", Integer.class);
+        return n == null ? 0 : n;
+    }
 }

@@ -11,7 +11,10 @@ public final class Reqs {
     public record Login(String email, String password) {
     }
 
-    public record Forgot(String email, String newPassword) {
+    public record ForgotCode(String email) {
+    }
+
+    public record Forgot(String email, String code, String newPassword) {
     }
 
     public record Profile(String nickname, String avatarKey) {
@@ -20,7 +23,7 @@ public final class Reqs {
     public record Password(String oldPassword, String newPassword) {
     }
 
-    public record AlbumBody(String name, Long categoryId) {
+    public record AlbumBody(String name, Long categoryId, Integer visibility) {
     }
 
     public record Cover(Long photoId) {

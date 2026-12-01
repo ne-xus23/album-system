@@ -19,6 +19,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -78,7 +80,10 @@ public class PhotoService {
      */
     public UploadResult upload(long uid, long albumId, MultipartFile[] files) {
         Album album = albums.findById(albumId).orElseThrow(() -> new BizException(404, "相册不存在"));
-        if (album.ownerId() != uid || album.status() != 0) {
+        if (album.status() != 0) {
+            throw new BizException(404, "相册不存在");
+        }
+        if (album.ownerId() != uid) {
             throw new BizException(403, "这不是你的相册");
         }
         if (files == null || files.length == 0) {
@@ -89,9 +94,9 @@ public class PhotoService {
         List<UploadResult.Fail> failures = new ArrayList<>();
 
         for (MultipartFile file : files) {
-            String name = file.getOriginalFilename() == null ? "未命名" : file.getOriginalFilename();
+            String name = safeOriginalName(file.getOriginalFilename());
             try {
-                saveOne(uid, albumId, file);
+                saveOne(uid, albumId, file, name);
                 okNames.add(name);
             } catch (BizException e) {
                 failures.add(new UploadResult.Fail(name, e.getMessage()));
@@ -107,7 +112,7 @@ public class PhotoService {
         return new UploadResult(okNames.size(), failures.size(), okNames, failures);
     }
 
-    private void saveOne(long uid, long albumId, MultipartFile file) throws IOException {
+    private void saveOne(long uid, long albumId, MultipartFile file, String originalName) throws IOException {
         if (file.isEmpty()) {
             throw new BizException("空文件");
         }
@@ -120,7 +125,12 @@ public class PhotoService {
         }
 
         byte[] data = file.getBytes();
-        Thumbnailer.Meta meta = Thumbnailer.read(data, thumbWidth);
+        Thumbnailer.Meta meta;
+        try {
+            meta = Thumbnailer.read(data, thumbWidth);
+        } catch (IOException e) {
+            throw new BizException("不是有效的图片文件");
+        }
 
         String fileKey = keyOf(ext);
         String thumbKey = keyOf("jpg");
@@ -130,7 +140,7 @@ public class PhotoService {
         try {
             tx.executeWithoutResult(status -> {
                 Photo p = new Photo(null, albumId, uid, fileKey, thumbKey,
-                        file.getOriginalFilename(), data.length, meta.width(), meta.height(),
+                        originalName, data.length, meta.width(), meta.height(),
                         null, 0, null, LocalDateTime.now());
                 photos.insert(p);
                 albums.addPhotoCount(albumId, 1);
@@ -142,16 +152,42 @@ public class PhotoService {
         }
     }
 
+    /** 校验文件访问权限并返回字节流：非本人无权读取私密/回收站/已停用用户的照片，统一返回 404 防探测。 */
+    public byte[] readFile(long uid, String key) {
+        if (key == null || key.isBlank()
+                || key.contains("..") || key.contains("\\") || key.startsWith("/") || key.indexOf('\0') >= 0) {
+            throw new BizException(404, "文件不存在");
+        }
+        Photo photo = photos.findByFileKey(key)
+                .or(() -> photos.findByThumbKey(key))
+                .orElseThrow(() -> new BizException(404, "文件不存在"));
+        if (photo.ownerId() != null && photo.ownerId() == uid) {
+            return storage.get(key);
+        }
+        Album album = albums.findById(photo.albumId()).orElse(null);
+        User owner = users.findById(photo.ownerId()).orElse(null);
+        boolean publicReadable = photo.status() == 0
+                && album != null && album.status() == 0 && album.isPublic()
+                && owner != null && owner.isEnabled();
+        if (!publicReadable) {
+            throw new BizException(404, "文件不存在");
+        }
+        return storage.get(key);
+    }
+
     public PageResult<PhotoView> page(long uid, long albumId, int page, int size) {
         Album album = albums.findById(albumId).orElseThrow(() -> new BizException(404, "相册不存在"));
-        if (album.ownerId() != uid || album.status() != 0) {
-            throw new BizException(403, "这不是你的相册");
+        if (album.status() != 0) {
+            throw new BizException(404, "相册不存在");
+        }
+        if (album.ownerId() != uid && !album.isPublic()) {
+            throw new BizException(403, "这本相册未公开");
         }
         int p = Math.max(1, page);
         int s = Math.min(Math.max(1, size), 60);
         List<Photo> list = photos.pageByAlbum(albumId, 0, (p - 1) * s, s);
         int total = photos.countByAlbum(albumId, 0);
-        return PageResult.of(list.stream().map(x -> toView(uid, x, album)).toList(), total, p, s);
+        return PageResult.of(list.stream().map(x -> toView(uid, x, album, null, null, null, null)).toList(), total, p, s);
     }
 
     public PhotoView detail(long uid, long photoId) {
@@ -160,7 +196,18 @@ public class PhotoService {
             throw new BizException(404, "照片不在正常状态，可能已经进了回收站");
         }
         Album album = albums.findById(photo.albumId()).orElse(null);
-        return toView(uid, photo, album);
+        if (album == null || album.status() != 0) {
+            throw new BizException(404, "所属相册不存在");
+        }
+        if (album.ownerId() != uid && !album.isPublic()) {
+            throw new BizException(403, "这张照片所在的相册未公开");
+        }
+        List<Long> ids = photos.listIdsByAlbum(album.id());
+        int idx = ids.indexOf(photoId);
+        Long prevId = idx > 0 ? ids.get(idx - 1) : null;
+        Long nextId = (idx >= 0 && idx < ids.size() - 1) ? ids.get(idx + 1) : null;
+        Integer albumIndex = idx >= 0 ? idx + 1 : null;
+        return toView(uid, photo, album, prevId, nextId, albumIndex, ids.size());
     }
 
     @Transactional
@@ -186,6 +233,11 @@ public class PhotoService {
         if (photo.status() != 1) {
             throw new BizException("这张照片不在回收站");
         }
+        albums.findById(photo.albumId()).ifPresent(a -> {
+            if (a.status() == 1) {
+                albums.restore(a.id(), LocalDateTime.now());
+            }
+        });
         photos.updateStatus(photoId, 0, null);
         albums.addPhotoCount(photo.albumId(), 1);
     }
@@ -210,7 +262,7 @@ public class PhotoService {
             byId.computeIfAbsent(x.albumId(), id -> albums.findById(id).orElse(null));
         }
         return PageResult.of(
-                list.stream().map(x -> toView(uid, x, byId.get(x.albumId()))).toList(), total, p, s);
+                list.stream().map(x -> toView(uid, x, byId.get(x.albumId()), null, null, null, null)).toList(), total, p, s);
     }
 
     /** 每天凌晨扫一遍：回收站里超过保留期的，真删。 */
@@ -221,23 +273,58 @@ public class PhotoService {
         if (expired.isEmpty()) {
             return;
         }
+        int cleaned = 0;
         for (Photo p : expired) {
             try {
-                deleteForever(p);
+                tx.executeWithoutResult(status -> deleteForever(p));
+                cleaned++;
             } catch (Exception e) {
                 log.warn("清理照片 {} 失败", p.id(), e);
             }
         }
-        log.info("到期清理 {} 张", expired.size());
+        log.info("到期清理 {}/{} 张", cleaned, expired.size());
     }
 
     private void deleteForever(Photo photo) {
         comments.deleteByPhoto(photo.id());
-        storage.delete(photo.fileKey());
-        if (photo.thumbKey() != null) {
-            storage.delete(photo.thumbKey());
-        }
         photos.deleteById(photo.id());
+        Runnable deleteFiles = () -> {
+            storage.delete(photo.fileKey());
+            if (photo.thumbKey() != null) {
+                storage.delete(photo.thumbKey());
+            }
+        };
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    deleteFiles.run();
+                }
+            });
+        } else {
+            deleteFiles.run();
+        }
+    }
+
+    private String safeOriginalName(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return "未命名";
+        }
+        String normalized = raw.replace('\\', '/');
+        int slash = normalized.lastIndexOf('/');
+        String name = (slash >= 0 ? normalized.substring(slash + 1) : normalized).trim();
+        if (name.isEmpty()) {
+            return "未命名";
+        }
+        if (name.length() <= 200) {
+            return name;
+        }
+        int dot = name.lastIndexOf('.');
+        if (dot > 0 && name.length() - dot <= 16) {
+            String ext = name.substring(dot);
+            return name.substring(0, 200 - ext.length()) + ext;
+        }
+        return name.substring(0, 200);
     }
 
     private Photo requireOwner(long uid, long photoId) {
@@ -248,7 +335,8 @@ public class PhotoService {
         return photo;
     }
 
-    private PhotoView toView(long uid, Photo p, Album album) {
+    private PhotoView toView(long uid, Photo p, Album album,
+                             Long prevId, Long nextId, Integer albumIndex, Integer albumTotal) {
         String ownerNick = users.findById(p.ownerId()).map(User::nickname).orElse("已注销");
         String albumName = album == null ? null : album.name();
         return new PhotoView(
@@ -260,7 +348,8 @@ public class PhotoService {
                 p.createdAt() == null ? null : p.createdAt().format(FMT),
                 p.deletedAt() == null ? null : p.deletedAt().format(FMT),
                 ownerNick, p.ownerId() == uid, p.status(),
-                comments.countByPhoto(p.id()));
+                comments.countByPhoto(p.id()),
+                prevId, nextId, albumIndex, albumTotal);
     }
 
     private String extOf(String name) {

@@ -25,8 +25,10 @@ public class AuthController {
     }
 
     @PostMapping("/register")
-    public ApiResponse<User> register(@RequestBody Reqs.Register req, HttpSession session) {
+    public ApiResponse<User> register(@RequestBody Reqs.Register req, HttpServletRequest request) {
         User u = auth.register(req.email(), req.nickname(), req.password());
+        HttpSession session = request.getSession(true);
+        request.changeSessionId();
         bind(session, u);
         return ApiResponse.ok(u);
     }
@@ -34,7 +36,9 @@ public class AuthController {
     @PostMapping("/login")
     public ApiResponse<User> login(@RequestBody Reqs.Login req, HttpServletRequest request) {
         User u = auth.login(req.email(), req.password(), clientIp(request), request.getHeader("User-Agent"));
-        bind(request.getSession(true), u);
+        HttpSession session = request.getSession(true);
+        request.changeSessionId();
+        bind(session, u);
         return ApiResponse.ok(u);
     }
 
@@ -58,13 +62,20 @@ public class AuthController {
 
     @PutMapping("/password")
     public ApiResponse<Void> password(@RequestBody Reqs.Password req, HttpSession session) {
-        auth.changePassword(currentUid(session), req.oldPassword(), req.newPassword());
+        String newPwdHash = auth.changePassword(currentUid(session), req.oldPassword(), req.newPassword());
+        session.setAttribute(SessionKeys.PWD, newPwdHash);
+        return ApiResponse.ok();
+    }
+
+    @PostMapping("/forgot/code")
+    public ApiResponse<Void> forgotCode(@RequestBody Reqs.ForgotCode req) {
+        auth.requestResetCode(req == null ? null : req.email());
         return ApiResponse.ok();
     }
 
     @PostMapping("/forgot")
     public ApiResponse<Void> forgot(@RequestBody Reqs.Forgot req) {
-        auth.resetByEmail(req.email(), req.newPassword());
+        auth.resetByCode(req.email(), req.code(), req.newPassword());
         return ApiResponse.ok();
     }
 
@@ -72,6 +83,7 @@ public class AuthController {
         session.setAttribute(SessionKeys.UID, u.id());
         session.setAttribute(SessionKeys.ROLE, u.role());
         session.setAttribute(SessionKeys.NICKNAME, u.nickname());
+        session.setAttribute(SessionKeys.PWD, u.pwdHash());
     }
 
     private long currentUid(HttpSession session) {
