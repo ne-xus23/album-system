@@ -578,21 +578,61 @@ thead th { background: var(--surface-3); color: var(--muted); }
    把左侧竖排左轨改成组员 React 版的「悬浮胶囊顶栏」：logo + 导航 + 设置头像
    全部横排、圆角拉满、玻璃质感。内容区不再给左轨让位，居中 max-w-1380。 */
 
-/* 金箔尘埃：撒金岩彩的细碎金点，铺在整个视口之上、内容之下 */
-body::before {
-  content: "";
+/* ============ 岩彩背景层（skin.js 注入 #sgBackdrop）：柔光 orb + 敦煌波浪 + 金箔尘埃 + 暗角 ============ */
+#sgBackdrop {
   position: fixed;
   inset: 0;
-  pointer-events: none;
   z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  /* 青金石 · 孔雀石 · 鎏金 · 朱砂 四团体积光 */
+  background:
+    radial-gradient(64% 50% at 12% -6%, var(--halo-lapis) 0%, transparent 70%),
+    radial-gradient(48% 42% at 104% 6%, var(--halo-warm) 0%, transparent 68%),
+    radial-gradient(56% 50% at 60% 108%, var(--halo-malachite) 0%, transparent 70%),
+    radial-gradient(46% 40% at 16% 88%, var(--halo-cinnabar) 0%, transparent 70%);
+}
+
+/* 金箔尘埃：细碎金点，压在柔光之上 */
+#sgBackdrop::before {
+  content: "";
+  position: absolute;
+  inset: 0;
   background-image:
     radial-gradient(var(--accent) 1px, transparent 1.6px),
     radial-gradient(var(--halo-warm) 1.2px, transparent 1.6px);
   background-size: 72px 72px, 132px 132px;
   background-position: 0 0, 36px 24px;
-  opacity: .10;
+  opacity: .12;
   mix-blend-mode: screen;
 }
+html.light #sgBackdrop::before { opacity: .16; mix-blend-mode: normal; }
+
+/* 博物馆式暗角，压住四边，让视线聚到中间 */
+#sgBackdrop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 34%, transparent 32%, rgba(8, 14, 27, .72) 100%);
+}
+html.light #sgBackdrop::after { background: radial-gradient(circle at 50% 34%, transparent 46%, rgba(46, 40, 26, .10) 100%); }
+
+/* 敦煌矿物波浪线 */
+.sg-waves {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: .7;
+  mix-blend-mode: screen;
+}
+html.light .sg-waves { opacity: .42; mix-blend-mode: normal; }
+.sg-waves .w1 { animation: sgDriftA 26s ease-in-out infinite alternate; }
+.sg-waves .w2 { animation: sgDriftB 34s ease-in-out infinite alternate; }
+.sg-waves .w3 { animation: sgDriftA 30s ease-in-out infinite alternate-reverse; }
+@keyframes sgDriftA { from { transform: translateY(0); } to { transform: translateY(-26px); } }
+@keyframes sgDriftB { from { transform: translateY(0); } to { transform: translateY(22px); } }
+@media (prefers-reduced-motion: reduce) { .sg-waves path { animation: none; } }
 
 /* 左轨 → 顶部悬浮胶囊 */
 .rail {
@@ -694,8 +734,8 @@ body::before {
   border-radius: 26px;
 }
 
-/* ============ 9. 相册卡片：玻璃质感三列 + featured 大卡 ============ */
-.grid.g4 { grid-template-columns: repeat(3, 1fr); gap: 22px; }
+/* ============ 9. 相册卡片：玻璃质感两列 + featured 大卡（对齐 React 版） ============ */
+.grid.g4 { grid-template-columns: repeat(2, 1fr); gap: 22px; }
 
 .album {
   background: var(--glass);
@@ -879,3 +919,148 @@ td .ops a.del:hover { background: color-mix(in srgb, var(--bad) 18%, transparent
   .albumlayout > .stats .s:last-child { border-bottom: none; }
   .albumlayout > .stats b { font-size: 18px; }
 }
+
+/* ============ 16. 相册卡片状态胶囊 + featured 光晕 ============ */
+.strow {
+  position: absolute; left: 0; right: 0; top: 0;
+  display: flex; align-items: flex-start; gap: 8px;
+  padding: 12px; z-index: 3; pointer-events: none;
+}
+.strow .grow { flex: 1 1 auto; }
+.stpill {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 5px 11px; border-radius: 999px;
+  font-size: 11px; line-height: 1; font-weight: 500;
+  color: var(--on-art);
+  background: rgba(8, 14, 24, .5);
+  border: 1px solid rgba(255, 255, 255, .14);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  white-space: nowrap;
+}
+.stpill .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); }
+.stpill.pub .dot { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+.stpill.recent .dot { background: #e5c07b; box-shadow: 0 0 8px #d4af37; }
+.stpill.recent { color: #f6e7c4; border-color: rgba(229, 192, 123, .4); }
+html.light .stpill { color: #fff; background: rgba(15, 27, 52, .46); border-color: rgba(255, 255, 255, .22); }
+
+/* featured 大卡：封面四周淡淡金光，像被灯照着 */
+.grid.g4 > .album:first-child {
+  box-shadow: 0 0 0 1px var(--line-2), 0 0 42px -18px var(--accent-m), var(--sh-2);
+}
+.grid.g4 > .album:first-child:hover { box-shadow: 0 0 0 1px var(--accent-m), 0 0 52px -14px var(--accent-m), var(--sh-3); }
+
+/* ============ 17. 照片墙：对齐 React 版瀑布流 + 封面标记 + 序号 ============ */
+.wall {
+  display: block;
+  columns: 3 240px;
+  column-gap: 16px;
+}
+.ph {
+  display: inline-block;
+  width: 100%;
+  break-inside: avoid;
+  -webkit-column-break-inside: avoid;
+  margin-bottom: 14px;
+  aspect-ratio: auto;
+  background: var(--surface-3);
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: var(--sh-1);
+}
+.ph img { height: auto; object-fit: cover; }
+.ph:hover { box-shadow: var(--sh-2); }
+
+.ph-cover {
+  position: absolute; left: 10px; top: 10px; z-index: 2;
+  padding: 3px 10px; border-radius: 999px;
+  background: var(--accent); color: var(--on-accent);
+  font-size: 10.5px; font-weight: 600; line-height: 1.4;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .25);
+}
+html.light .ph-cover { color: #fff; }
+
+.ph-no {
+  position: absolute; right: 10px; top: 10px; z-index: 2;
+  padding: 3px 9px; border-radius: 999px;
+  background: rgba(8, 14, 24, .55); color: #fff;
+  font-size: 10px; line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+  opacity: 0; transition: opacity .2s;
+}
+.ph:hover .ph-no { opacity: 1; }
+
+@media (max-width: 900px) { .wall { columns: 2 220px; } }
+@media (max-width: 640px) { .wall { columns: 2 160px; } }
+
+/* ============ 18. 照片详情：暗房舞台 + 右侧玻璃检查器 + 评论 ============ */
+.photo-layout { align-items: stretch; }
+
+/* 暗房舞台：深底 + 玻璃边框 + 底部缩略图条 */
+.stage {
+  background: linear-gradient(180deg, #0a1220, #070c18);
+  border: 1px solid var(--line);
+  border-radius: var(--r-xl);
+  box-shadow: var(--sh-2);
+  display: flex;
+  flex-direction: column;
+}
+.stage .imgwrap { height: 430px; flex: 1; min-height: 320px; }
+.stage img { max-height: 100%; }
+
+/* 底部缩略图条：金色描边选中态，滚动可看 */
+.stage .film {
+  display: flex; gap: 7px; padding: 10px 12px;
+  background: rgba(255, 255, 255, .04);
+  border-top: 1px solid rgba(255, 255, 255, .08);
+  overflow-x: auto;
+}
+.stage .film a { flex: none; width: 56px; height: 40px; border-radius: 7px; overflow: hidden; opacity: .5; border: 1.5px solid transparent; transition: opacity .18s, border-color .18s; }
+.stage .film a img { width: 100%; height: 100%; object-fit: cover; }
+.stage .film a.on { opacity: 1; border-color: var(--accent); }
+.stage .film a:hover { opacity: .92; }
+
+/* 右侧信息栏：玻璃检查器，大圆角 + 顶高光 */
+.photo-layout .card {
+  border-radius: var(--r-xl);
+  border: 1px solid var(--line);
+  border-top-color: var(--glass-top);
+  -webkit-backdrop-filter: blur(20px) saturate(1.14);
+  backdrop-filter: blur(20px) saturate(1.14);
+  box-shadow: var(--sh-2);
+  display: flex;
+  flex-direction: column;
+}
+.photo-layout .card .panel-sec:last-child { flex: 1; display: flex; flex-direction: column; }
+.photo-layout .card #cmtList { flex: 1; overflow-y: auto; }
+
+/* 评论：分隔线跟着主题走，头像圆角 */
+.comment { border-bottom-color: var(--line); }
+.comment .avatar {
+  width: 30px; height: 30px; border-radius: 50%;
+  flex: none; font-size: 12px;
+}
+.comment .c .n em { color: var(--faint); }
+
+/* exif 条玻璃化 */
+.exif { border-radius: var(--r-lg); }
+.exif .e { border-right-color: var(--line); }
+
+/* ============ 19. 灯箱：滚轮缩放 + 拖动 + 左右切换箭头 ============ */
+.lb-stage { position: relative; }
+.lb-nav {
+  position: absolute; top: 50%; transform: translateY(-50%);
+  width: 46px; height: 46px; border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, .22);
+  background: rgba(255, 255, 255, .08);
+  color: #fff; font-size: 24px; line-height: 1;
+  cursor: pointer; z-index: 5;
+  display: flex; align-items: center; justify-content: center;
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+  transition: background .18s, border-color .18s, transform .18s;
+}
+.lb-nav:hover { background: rgba(255, 255, 255, .18); border-color: rgba(255, 255, 255, .4); transform: translateY(-50%) scale(1.05); }
+.lb-nav.l { left: 18px; }
+.lb-nav.r { right: 18px; }
+.lb-stage img { cursor: grab; }
+.lb-stage img:active { cursor: grabbing; }

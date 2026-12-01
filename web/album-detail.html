@@ -320,15 +320,20 @@
       : "";
 
     if (!r.items.length) {
-      wall.innerHTML = '<div style="grid-column:1/-1;padding:56px 0 8px;text-align:center;color:var(--muted);font-size:13px">'
+      wall.innerHTML = '<div style="column-span:all;width:100%;padding:56px 0 8px;text-align:center;color:var(--muted);font-size:13px">'
         + (acat ? "这个类别下还没有照片" : "这本相册还没有照片")
         + ((can.uploadMain || can.uploadMember) ? '，<a href="' + $("upBtn").getAttribute("href") + '">传几张进来</a>' : "")
         + "</div>";
     } else {
-      wall.innerHTML = r.items.map(function (p) {
+      wall.innerHTML = r.items.map(function (p, i) {
+        var isCover = album && album.coverPhotoId && Number(album.coverPhotoId) === p.id;
+        var coverTag = isCover ? '<span class="ph-cover">封面</span>' : '';
+        var seqNo = (page - 1) * size + i + 1;
         return '<div class="ph">'
           + '<a href="photo.html?id=' + p.id + '&album=' + albumId + '"><img src="' + (p.thumbUrl || p.url)
           + '" alt="' + App.esc(p.originalName) + '" loading="lazy"></a>'
+          + coverTag
+          + '<span class="ph-no">#' + String(seqNo).padStart(3, "0") + '</span>'
           + '<div class="ops">' + editOps(p) + "</div></div>";
       }).join("") + addTile;
     }
