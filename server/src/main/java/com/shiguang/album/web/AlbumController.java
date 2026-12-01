@@ -88,6 +88,13 @@ public class AlbumController {
         return ApiResponse.ok();
     }
 
+    /** 取消自定义封面：清掉后自动回落到相册里最新的一张。 */
+    @DeleteMapping("/{id}/cover")
+    public ApiResponse<Void> clearCover(@PathVariable long id, HttpSession session) {
+        albums.clearCover(SessionUid.of(session), id);
+        return ApiResponse.ok();
+    }
+
     /* ---------------- 身份与邀请码 ---------------- */
 
     /** 当前用户在这本相册里的身份和能力，页面据此决定显示什么。 */
@@ -115,8 +122,9 @@ public class AlbumController {
                                                        @RequestBody Reqs.MemberRoleBody body,
                                                        HttpSession session) {
         long me = SessionUid.of(session);
-        albums.setMemberRole(me, id, uid, body == null ? null : body.role());
-        return ApiResponse.ok(Map.of("userId", uid, "role", body.role(), "roleName", roleName(body.role())));
+        String role = body == null ? null : body.role();
+        albums.setMemberRole(me, id, uid, role);
+        return ApiResponse.ok(Map.of("userId", uid, "role", role, "roleName", roleName(role)));
     }
 
     @DeleteMapping("/{id}/members/{uid}")

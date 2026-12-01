@@ -35,8 +35,8 @@ public class CommentService {
         if (text.isEmpty()) {
             throw new BizException("评论不能空着");
         }
-        if (text.length() > 300) {
-            throw new BizException("评论最多 300 字");
+        if (text.length() > 500) {
+            throw new BizException("评论最多 500 字");
         }
         Photo photo = requireReadablePhoto(uid, photoId);
         /* 访客只能看：这里给的就是「能看到这张照片」的身份 */

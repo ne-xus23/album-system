@@ -302,7 +302,6 @@
       : [];
     var coverMap = {};
     covers.forEach(function (c) { coverMap[c.id] = c.thumb; });
-
     var cats = await rows(D.from("sg_categories").select("id,name"));
     var catMap = {};
     cats.forEach(function (c) { catMap[c.id] = c.name; });
@@ -319,6 +318,11 @@
       var pendingN = ever.filter(function (p) { return Number(p.zone) === 1 && Number(p.review) === 1; }).length;
       var memberN = mems.filter(function (m) { return Number(m.album_id) === Number(a.id); }).length;
       var pub = Number(a.visibility) === 1;
+      /* 没设自定义封面就用最新一张主区照片顶上，和本机后端保持一致 */
+      var manualThumb = a.cover_photo_id ? (coverMap[a.cover_photo_id] || null) : null;
+      var firstMain = ever.filter(function (p) { return Number(p.zone) !== 1; });
+      firstMain.sort(function (x, y) { return Number(y.id) - Number(x.id); });
+      var coverUrl = manualThumb || (firstMain.length ? (firstMain[0].thumb || null) : null);
       return {
         id: Number(a.id), ownerId: Number(a.owner_id), ownerName: a.owner_name || "",
         name: a.name,
@@ -327,7 +331,8 @@
         photoCount: mainN,
         pendingCount: pendingN,
         memberCount: memberN,
-        coverUrl: a.cover_photo_id ? (coverMap[a.cover_photo_id] || null) : null,
+        coverPhotoId: a.cover_photo_id == null ? null : Number(a.cover_photo_id),
+        coverUrl: coverUrl,
         visibility: pub ? 1 : 0,
         inviteCode: (can.invite && pub) ? (a.invite_code || null) : null,
         hasInvite: !!a.invite_code,
@@ -678,13 +683,14 @@
       return { moved: used.length };
     }
 
-    if ((m = u.path.match(/^\/api\/albums\/(\d+)\/cover$/)) && method === "PUT") {
+    /* 设 / 取消封面：取消后自动回落到最新一张主区照片 */
+    if ((m = u.path.match(/^\/api\/albums\/(\d+)\/cover$/)) && (method === "PUT" || method === "DELETE")) {
       var aid2 = Number(m[1]);
       var me2 = await currentUser();
       var got2 = await requireAlbum(me2.id, aid2);
       if (!perms(got2.role, got2.album).editAlbum) throw err(403, "只有一作和管理员能换封面");
       await rows(D.from("sg_albums").update({
-        cover_photo_id: body.photoId == null ? null : Number(body.photoId),
+        cover_photo_id: method === "DELETE" || body.photoId == null ? null : Number(body.photoId),
         updated_at: nowIso()
       }).eq("id", aid2).select());
       return null;
@@ -887,7 +893,7 @@
         if (!canCm.comment) throw err(403, "访客只能看，不能评论");
         var txt = String(body.content || "").trim();
         if (!txt) throw err(400, "写点什么再发");
-        if (txt.length > 300) throw err(400, "评论最多 300 字");
+        if (txt.length > 500) throw err(400, "评论最多 500 字");
         var par = body.parentId == null ? null : Number(body.parentId);
         if (par != null) {
           var top = await one(D.from("sg_comments").select("id,photo_id,parent_id").eq("id", par));

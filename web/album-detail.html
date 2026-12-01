@@ -296,7 +296,10 @@
   function editOps(p) {
     var ops = '<a href="photo.html?id=' + p.id + '&album=' + albumId + '">查看</a>';
     if (p.zone !== 1 && can.editAlbum && p.status === 0) {
-      ops += '<button data-cover="' + p.id + '">设封面</button>';
+      var isCover = album && album.coverPhotoId && Number(album.coverPhotoId) === p.id;
+      ops += isCover
+        ? '<button data-uncover="1" title="取消后自动用最新一张">取消封面</button>'
+        : '<button data-cover="' + p.id + '">设封面</button>';
     }
     var canDel = can.deleteMain || (p.zone === 1 && p.mine && can.deleteOwnMemberPhoto);
     if (canDel) {
@@ -400,6 +403,15 @@
         try {
           await App.put("/api/albums/" + albumId + "/cover", { photoId: Number(b.dataset.cover) });
           App.toast("封面换好了", true);
+          await refreshAll();
+        } catch (e) { App.toast(e.message); }
+      };
+    });
+    root.querySelectorAll("[data-uncover]").forEach(function (b) {
+      b.onclick = async function () {
+        try {
+          await App.del("/api/albums/" + albumId + "/cover");
+          App.toast("已取消自定义封面，改用最新一张", true);
           await refreshAll();
         } catch (e) { App.toast(e.message); }
       };

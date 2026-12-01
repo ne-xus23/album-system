@@ -359,22 +359,32 @@ public class AlbumService {
 
     /* ---------------- 视图 ---------------- */
 
+    /** 取消自定义封面：一作和管理员都能做，清空后自动回落到最新一张照片。 */
+    @Transactional
+    public void clearCover(long uid, long albumId) {
+        AlbumAccessService.Access ac = access.requireView(uid, albumId);
+        if (!ac.can().editAlbum()) {
+            throw new BizException(403, "只有一作和管理员能换封面");
+        }
+        albums.updateCover(albumId, null, LocalDateTime.now());
+    }
+
     private AlbumView toView(Album a, long viewerUid) {
         String categoryName = a.categoryId() == null ? null
                 : categories.findById(a.categoryId()).map(Category::name).orElse(null);
         String ownerNick = nicknameOf(a.ownerId());
 
-        Photo cover = null;
+        Photo manualCover = null;
         if (a.coverPhotoId() != null) {
-            cover = photos.findById(a.coverPhotoId())
+            manualCover = photos.findById(a.coverPhotoId())
                     .filter(p -> p.status() == 0 && p.albumId() == a.id() && !p.inMemberZone())
                     .orElse(null);
         }
-        if (cover == null) {
-            cover = photos.findFirstInAlbum(a.id()).orElse(null);
-        }
-        String coverUrl = cover == null ? null : fileUrl(
-                cover.thumbKey() != null ? cover.thumbKey() : cover.fileKey());
+        Photo displayCover = manualCover != null
+                ? manualCover
+                : photos.findFirstInAlbum(a.id()).orElse(null);
+        String coverUrl = displayCover == null ? null : fileUrl(
+                displayCover.thumbKey() != null ? displayCover.thumbKey() : displayCover.fileKey());
 
         String role = access.roleOf(a, viewerUid);
         AlbumPerms can = access.perms(role, a);
@@ -382,7 +392,7 @@ public class AlbumService {
         return new AlbumView(
                 a.id(), a.name(), a.categoryId(), categoryName, a.photoCount(),
                 a.visibility(), a.ownerId(), ownerNick, a.ownerId() == viewerUid,
-                cover == null ? null : cover.id(), coverUrl,
+                manualCover == null ? null : manualCover.id(), coverUrl,
                 a.updatedAt() == null ? null : a.updatedAt().format(FMT),
                 photos.countPending(a.id()), share.countMembers(a.id()),
                 can.invite() && a.isPublic() ? a.inviteCode() : null,

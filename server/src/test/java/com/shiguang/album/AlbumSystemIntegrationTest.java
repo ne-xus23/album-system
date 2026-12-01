@@ -127,6 +127,25 @@ class AlbumSystemIntegrationTest {
                 .path("data").path("items").get(0).path("id").asLong();
     }
 
+    /** 生成邀请码：只有公开相册能给，一作和管理员都能给。 */
+    private String inviteCode(MockHttpSession owner, long albumId) throws Exception {
+        MvcResult r = mvc.perform(post("/api/albums/{id}/invite", albumId).session(owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andReturn();
+        return om.readTree(r.getResponse().getContentAsString()).path("data").path("inviteCode").asText();
+    }
+
+    /** 凭邀请码加入：role 传 member 或 guest。 */
+    private void joinByInvite(MockHttpSession joiner, String code, String role) throws Exception {
+        mvc.perform(post("/api/invites/{code}/join", code).session(joiner)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(om.writeValueAsString(Map.of("role", role))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.data.role").value(role));
+    }
+
     // ==================== 第一层：方法测试与等价类/边界值校验 ====================
 
     @Test
@@ -310,7 +329,7 @@ class AlbumSystemIntegrationTest {
     // ==================== 第三层：类簇协作与数据一致性测试 ====================
 
     @Test
-    @DisplayName("L3-类别删除外键保护：有正常相册拦下，仅关联软删相册时置空并成功删除")
+    @DisplayName("L3-删类别：相册退回未分类，相册本身不动；重复删除返回 404")
     void categoryDeleteProtectedByActiveAlbumAndSafeAfterSoftDelete() throws Exception {
         MockHttpSession admin = loginAs("admin@shiguang.local", "admin123");
         String catName = "临时" + UUID.randomUUID().toString().substring(0, 4);
@@ -329,16 +348,20 @@ class AlbumSystemIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.sortNo").value(2));
 
-        // 建相册关联该类别 -> 删除类别被拒
+        // 有相册用着这个类别也能删：相册退回未分类，相册本身不动，返回被改的数量
         long albumId = createAlbum(admin, "占坑相册", catId, 0);
         mvc.perform(delete("/api/admin/categories/{id}", catId).session(admin))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data").value(1));
+        mvc.perform(get("/api/albums/{id}", albumId).session(admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.name").value("占坑相册"))
+                .andExpect(jsonPath("$.data.categoryId").isEmpty())
+                .andExpect(jsonPath("$.data.categoryName").isEmpty());
 
-        // 软删该相册 -> 再删类别必须成功（不抛外键 500）
-        mvc.perform(delete("/api/albums/{id}", albumId).session(admin))
-                .andExpect(status().isOk());
+        // 已删过再删一次 -> 404，不会抛数据库异常
         mvc.perform(delete("/api/admin/categories/{id}", catId).session(admin))
-                .andExpect(status().isOk());
+                .andExpect(status().isNotFound());
     }
 
     @Test
@@ -412,22 +435,35 @@ class AlbumSystemIntegrationTest {
                         .content(om.writeValueAsString(Map.of("content", "尝试越权评论"))))
                 .andExpect(status().isForbidden());
 
-        // 爱丽丝通过编辑接口改为公开相册 + 改类别
+        // 爱丽丝通过编辑接口改为公开相册 + 改类别（类别不预置，先自己建一个）
+        MvcResult catRes = mvc.perform(post("/api/categories").session(alice)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(om.writeValueAsString(Map.of("name", "风景", "sortNo", 1))))
+                .andExpect(status().isOk())
+                .andReturn();
+        long catId = om.readTree(catRes.getResponse().getContentAsString()).path("data").path("id").asLong();
         mvc.perform(put("/api/albums/{id}", privateAlbum).session(alice)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(om.writeValueAsString(Map.of("name", "爱丽丝公开分享", "categoryId", 1, "visibility", 1))))
+                        .content(om.writeValueAsString(Map.of("name", "爱丽丝公开分享", "categoryId", catId, "visibility", 1))))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.visibility").value(1));
+                .andExpect(jsonPath("$.data.visibility").value(1))
+                .andExpect(jsonPath("$.data.categoryName").value("风景"));
 
-        // 鲍勃可在公开广场看到、浏览相册与照片并发表评论，但不能修改/删相册或删照片
+        // 公开≠随便看：没拿邀请码之前，鲍勃依然进不来
         MvcResult pubRes = mvc.perform(get("/api/albums/public").session(bob))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[?(@.id == " + privateAlbum + ")].name").value(hasItem("爱丽丝公开分享")))
                 .andReturn();
         assertTrue(pubRes.getResponse().getContentAsString(StandardCharsets.UTF_8).contains("爱丽丝公开分享"));
+        mvc.perform(get("/api/albums/{id}", privateAlbum).session(bob)).andExpect(status().isForbidden());
+        mvc.perform(get("/api/photos/{id}", privatePhoto).session(bob)).andExpect(status().isForbidden());
+
+        // 爱丽丝给出邀请码，鲍勃以成员身份进来：能看、能评论，但不能改相册或删照片
+        joinByInvite(bob, inviteCode(alice, privateAlbum), "member");
         mvc.perform(get("/api/albums/{id}", privateAlbum).session(bob))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.mine").value(false))
+                .andExpect(jsonPath("$.data.role").value("member"))
                 .andExpect(jsonPath("$.data.ownerNickname").value("爱丽丝"));
 
         MvcResult photoRes = mvc.perform(get("/api/photos/{id}", privatePhoto).session(bob))
@@ -452,7 +488,11 @@ class AlbumSystemIntegrationTest {
         // 鲍勃尝试删除爱丽丝的照片或修改相册 -> 403
         mvc.perform(delete("/api/photos/{id}", privatePhoto).session(bob)).andExpect(status().isForbidden());
         mvc.perform(delete("/api/albums/{id}", privateAlbum).session(bob)).andExpect(status().isForbidden());
-        // 第三人查理不能删鲍勃的评论 -> 403；鲍勃可以删自己的评论 -> 200
+        mvc.perform(put("/api/albums/{id}", privateAlbum).session(bob)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(om.writeValueAsString(Map.of("name", "想改名"))))
+                .andExpect(status().isForbidden());
+        // 第三人查理没加入这本相册 -> 删不了鲍勃的评论
         MockHttpSession charlie = registerAndSession(uniqueEmail("charlie"), "查理", "123456");
         mvc.perform(delete("/api/comments/{id}", bobCmtId).session(charlie)).andExpect(status().isForbidden());
         mvc.perform(delete("/api/comments/{id}", bobCmtId).session(bob)).andExpect(status().isOk());
@@ -623,11 +663,14 @@ class AlbumSystemIntegrationTest {
         mvc.perform(get(fileUrl).session(bob)).andExpect(status().isNotFound());
         mvc.perform(get(thumbUrl).session(bob)).andExpect(status().isNotFound());
 
-        // 4. 改为公开相册后，他人访问原图和缩略图 -> 200
+        // 4. 改为公开相册后：没拿邀请码仍然是 404，凭码以访客加入后才能看
         mvc.perform(put("/api/albums/{id}", albumId).session(alice)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(om.writeValueAsString(Map.of("name", "已公开文件册", "visibility", 1))))
                 .andExpect(status().isOk());
+        mvc.perform(get(fileUrl).session(bob)).andExpect(status().isNotFound());
+        mvc.perform(get(thumbUrl).session(bob)).andExpect(status().isNotFound());
+        joinByInvite(bob, inviteCode(alice, albumId), "guest");
         mvc.perform(get(fileUrl).session(bob)).andExpect(status().isOk());
         mvc.perform(get(thumbUrl).session(bob)).andExpect(status().isOk());
 
@@ -676,6 +719,9 @@ class AlbumSystemIntegrationTest {
 
         long albumId = createAlbum(owner, "公开摄影集", null, 1);
         long photoId = uploadOneJpeg(owner, albumId, "pub.jpg");
+
+        // 公开相册也要凭邀请码进来：guest 以成员身份加入，outsider 不加入
+        joinByInvite(guest, inviteCode(owner, albumId), "member");
 
         MvcResult cmtRes = mvc.perform(post("/api/photos/{id}/comments", photoId).session(guest)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -810,5 +856,48 @@ class AlbumSystemIntegrationTest {
         assertFalse(pubList.getResponse().getContentAsString(StandardCharsets.UTF_8).contains("公开待测相册"));
         mvc.perform(get(pubFileUrl).session(viewer))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("L2-设置与取消自定义封面（取消后回落默认首图，非本人不可取消）")
+    void setAndClearAlbumCoverFallsBackToDefault() throws Exception {
+        MockHttpSession owner = registerAndSession(uniqueEmail("cover-owner"), "封面主人", "123456");
+        MockHttpSession other = registerAndSession(uniqueEmail("cover-other"), "路人", "123456");
+        long albumId = createAlbum(owner, "封面测试相册", null, 1);
+        long p1 = uploadOneJpeg(owner, albumId, "first.jpg");
+        long p2 = uploadOneJpeg(owner, albumId, "second.jpg");
+
+        // 未手动设封面时：coverPhotoId 不返回（null），但 coverUrl 仍自动展示默认首图
+        mvc.perform(get("/api/albums/{id}", albumId).session(owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.coverPhotoId").doesNotExist())
+                .andExpect(jsonPath("$.data.coverUrl").isNotEmpty());
+
+        // 手动设置 p2 为封面
+        mvc.perform(put("/api/albums/{id}/cover", albumId).session(owner)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(om.writeValueAsString(Map.of("photoId", p2))))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/albums/{id}", albumId).session(owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.coverPhotoId").value(p2));
+
+        // 非本人尝试取消封面 -> 403
+        mvc.perform(delete("/api/albums/{id}/cover", albumId).session(other))
+                .andExpect(status().isForbidden());
+
+        // 本人取消封面 -> coverPhotoId 回到空，coverUrl 仍自动回落默认首图（不为空）
+        mvc.perform(delete("/api/albums/{id}/cover", albumId).session(owner))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/albums/{id}", albumId).session(owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.coverPhotoId").doesNotExist())
+                .andExpect(jsonPath("$.data.coverUrl").isNotEmpty());
+
+        // p1 仍在相册中可正常设为封面
+        mvc.perform(put("/api/albums/{id}/cover", albumId).session(owner)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(om.writeValueAsString(Map.of("photoId", p1))))
+                .andExpect(status().isOk());
     }
 }

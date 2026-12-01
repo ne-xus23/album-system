@@ -149,12 +149,18 @@ export const PhotoLightboxPage: React.FC<Readonly<PhotoLightboxPageProps>> = ({ 
     return { roots, repliesMap };
   }, [comments]);
 
-  const handleSetCover = async () => {
-    if (!photo || isCover) return;
+  const handleToggleCover = async () => {
+    if (!photo) return;
     try {
-      await apiRequest<null>('PUT', `/api/albums/${photo.albumId}/cover`, { photoId: photo.id });
-      setIsCover(true);
-      pushToast('已设为相册封面', 'success');
+      if (isCover) {
+        await apiRequest<null>('DELETE', `/api/albums/${photo.albumId}/cover`);
+        setIsCover(false);
+        pushToast('已取消自定义封面，恢复默认封面', 'default');
+      } else {
+        await apiRequest<null>('PUT', `/api/albums/${photo.albumId}/cover`, { photoId: photo.id });
+        setIsCover(true);
+        pushToast('已设为相册封面', 'success');
+      }
     } catch (e) {
       if (!isUnauthorizedError(e)) {
         pushToast(e instanceof Error ? e.message : '操作失败', 'error');
@@ -301,16 +307,17 @@ export const PhotoLightboxPage: React.FC<Readonly<PhotoLightboxPageProps>> = ({ 
             {photo.mine && (
               <button
                 type="button"
-                disabled={isCover}
-                onClick={() => void handleSetCover()}
-                className={`glass-pill inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs transition-colors ${
+                onClick={() => void handleToggleCover()}
+                title={isCover ? '点击取消自定义封面，恢复默认首图' : '设为相册封面'}
+                aria-label={isCover ? '取消封面' : '设为封面'}
+                className={`glass-pill inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-2 text-xs transition-colors ${
                   isCover
-                    ? 'cursor-default border-accent/55 bg-accent-soft text-accent'
-                    : 'cursor-pointer text-ink-secondary hover:border-accent/40 hover:text-accent'
+                    ? 'border-accent/55 bg-accent-soft text-accent hover:brightness-105'
+                    : 'text-ink-secondary hover:border-accent/40 hover:text-accent'
                 }`}
               >
                 <Star className={`h-3.5 w-3.5 ${isCover ? 'fill-current' : ''}`} />
-                <span className="hidden sm:inline">{isCover ? '已是封面' : '设为封面'}</span>
+                <span className="hidden sm:inline">{isCover ? '取消封面' : '设为封面'}</span>
               </button>
             )}
             <a

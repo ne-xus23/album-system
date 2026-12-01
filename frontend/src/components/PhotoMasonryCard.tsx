@@ -13,6 +13,7 @@ export interface PhotoMasonryCardProps {
   readonly isCover: boolean;
   readonly canManage: boolean;
   readonly onSetCover: (photoId: number) => void;
+  readonly onClearCover: () => void;
   readonly onDelete: (photoId: number) => void;
 }
 
@@ -23,6 +24,7 @@ export const PhotoMasonryCard: React.FC<Readonly<PhotoMasonryCardProps>> = ({
   isCover,
   canManage,
   onSetCover,
+  onClearCover,
   onDelete,
 }) => {
   const { setAmbientImage } = useTheme();
@@ -75,17 +77,26 @@ export const PhotoMasonryCard: React.FC<Readonly<PhotoMasonryCardProps>> = ({
             >
               <Eye className="h-3.5 w-3.5" />
             </Link>
-            {canManage && !isCover && (
+            {canManage && (
               <button
                 type="button"
                 onClick={(e) => {
                   e.preventDefault();
-                  onSetCover(photo.id);
+                  if (isCover) {
+                    onClearCover();
+                  } else {
+                    onSetCover(photo.id);
+                  }
                 }}
-                title="设为相册封面"
-                className="glass-pill inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-white hover:text-accent"
+                title={isCover ? '取消自定义封面（恢复默认）' : '设为相册封面'}
+                aria-label={isCover ? '取消自定义封面' : '设为相册封面'}
+                className={`glass-pill inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full transition-colors ${
+                  isCover
+                    ? 'border-accent/60 bg-accent/25 text-accent hover:bg-accent/35'
+                    : 'text-white hover:text-accent'
+                }`}
               >
-                <Star className="h-3.5 w-3.5" />
+                <Star className={`h-3.5 w-3.5 ${isCover ? 'fill-current' : ''}`} />
               </button>
             )}
             {canManage && (

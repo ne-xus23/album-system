@@ -150,17 +150,21 @@
     var role = roleOf(a, uid);
     var can = perms(role, a);
     var photos = db.photos.filter(function (p) { return p.albumId === a.id && p.status === 0; });
+    /* 没设自定义封面就用最新一张主区照片顶上，和本机后端保持一致 */
+    var mainPhotos = photos.filter(function (p) { return p.zone !== 1; });
+    mainPhotos.sort(function (x, y) { return y.id - x.id; });
+    var showCover = cover || (mainPhotos.length ? mainPhotos[0] : null);
     var pub = Number(a.visibility) === 1;
     return {
       id: a.id, name: a.name,
       ownerId: a.ownerId,
       ownerName: (db.users.filter(function (u) { return u.id === a.ownerId; })[0] || {}).nickname || "",
       categoryId: a.categoryId, categoryName: c ? c.name : null,
-      photoCount: a.status === 0 ? photos.filter(function (p) { return p.zone !== 1; }).length : 0,
+      photoCount: a.status === 0 ? mainPhotos.length : 0,
       pendingCount: photos.filter(function (p) { return p.zone === 1 && p.review === 1; }).length,
       memberCount: (db.albumMembers || []).filter(function (m) { return m.albumId === a.id; }).length,
-      coverPhotoId: a.coverPhotoId,
-      coverUrl: cover ? cover.thumbUrl : null,
+      coverPhotoId: a.coverPhotoId == null ? null : a.coverPhotoId,
+      coverUrl: showCover ? (showCover.thumbUrl || showCover.dataUrl || showCover.url) : null,
       visibility: pub ? 1 : 0,
       inviteCode: (can.invite && pub) ? (a.inviteCode || null) : null,
       hasInvite: !!a.inviteCode,
@@ -370,6 +374,7 @@
 
   async function handle(method, url, body) {
     load();
+    body = body || {};
     var u = parse(url);
     var m;
 
@@ -707,12 +712,12 @@
       return { moved: movedC };
     }
 
-    if ((m = u.path.match(/^\/api\/albums\/(\d+)\/cover$/)) && method === "PUT") {
+    if ((m = u.path.match(/^\/api\/albums\/(\d+)\/cover$/)) && (method === "PUT" || method === "DELETE")) {
       var aid2 = Number(m[1]);
       var uid4 = me().id;
       var got2 = requireAlbum(aid2, uid4);
       if (!perms(got2.role, got2.album).editAlbum) throw err(403, "只有一作和管理员能换封面");
-      got2.album.coverPhotoId = body.photoId == null ? null : Number(body.photoId);
+      got2.album.coverPhotoId = method === "DELETE" || body.photoId == null ? null : Number(body.photoId);
       touch(got2.album);
       save();
       return null;
@@ -892,7 +897,7 @@
         if (!canCm.comment) throw err(403, "访客只能看，不能评论");
         var txt = String(body.content || "").trim();
         if (!txt) throw err(400, "写点什么再发");
-        if (txt.length > 300) throw err(400, "评论最多 300 字");
+        if (txt.length > 500) throw err(400, "评论最多 500 字");
         var par = body.parentId == null ? null : Number(body.parentId);
         if (par != null && !db.comments.some(function (c) { return c.id === par; })) {
           throw err(404, "要回复的评论不见了");
