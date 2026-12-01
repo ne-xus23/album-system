@@ -49,7 +49,14 @@
 </div>
 
 <div class="toolbar" style="margin-top:16px">
-  <div class="pills" id="pills"><a class="on" href="#" data-cat="">全部<span class="n" id="nAll">0</span></a></div>
+  <div class="filterbar">
+    <div class="scope" id="scope">
+      <a class="on" href="#" data-scope="all">全部<span class="n" id="nAll">0</span></a>
+      <a href="#" data-scope="none">未分类<span class="n" id="nNone">0</span></a>
+    </div>
+    <span class="vline"></span>
+    <div class="pills" id="pills"></div>
+  </div>
   <div class="grow"></div>
   <button class="btn" id="newBtn"><i class="ic ic-plus"></i>新建相册</button>
 </div>
@@ -61,7 +68,7 @@
 <footer class="footer">
   <span>拾光相册 · 电子相册系统</span>
   <span class="sp">·</span>
-  <span>照片、相册、评论都在云端，换设备登录看到的是同一份</span>
+  <span id="storeNote">照片、相册、评论都在云端，换设备登录看到的是同一份</span>
   <span class="end">v2.0</span>
 </footer>
 </div>
@@ -91,12 +98,33 @@
   </div>
 </div>
 
+<div id="pickModal" style="display:none;position:fixed;inset:0;background:rgba(16,28,48,.38);z-index:82;align-items:center;justify-content:center">
+  <div class="card" style="width:352px;padding:20px;background:#fff">
+    <div class="modalhd"><b id="pickTitle">换类别</b><span>只改分组，照片和评论都不动</span></div>
+    <div class="picklist" id="pickList"></div>
+    <div class="modalfoot">
+      <a class="linkish" href="#" id="pickNew"><i class="ic ic-plus ic-s"></i>新建类别</a>
+      <button class="btn btn-sm" id="pickCancel">取消</button>
+    </div>
+  </div>
+</div>
+
 <script src="cloud-config.js"></script>
 <script src="api.js"></script>
 <script>
 (async function () {
   var me = await App.initShell();
   if (!me) return;
+
+  /* 页脚那句存哪儿，跟着当前跑法走，别在单机版上吹云端 */
+  var note = document.getElementById("storeNote");
+  if (note) {
+    note.textContent = App.mode === "cloud"
+      ? "照片、相册、评论都在云端，换设备登录看到的是同一份"
+      : (App.mode === "server"
+        ? "数据存在本机 Spring Boot 的 H2 里，照片落在 server/data/uploads"
+        : "单机演示：数据只存在这台设备的浏览器里，换设备看不到");
+  }
 
   var albums = [];
   var cats = [];
@@ -111,11 +139,16 @@
   }
 
   function cardHtml(a) {
+    var chip = a.categoryName
+      ? '<span class="chip blue cat-pick" data-pick="' + a.id + '" title="点一下换类别">' + App.esc(a.categoryName) + '</span>'
+      : '<span class="chip ghost cat-pick" data-pick="' + a.id + '" title="点一下分个类别">未分类</span>';
     return '<a class="album" href="album-detail.html?id=' + a.id + '">'
       + '<div class="cover">' + coverHtml(a)
-      + '<span class="badge"><i class="ic ic-photo ic-s"></i>' + a.photoCount + ' 张</span></div>'
+      + '<span class="badge"><i class="ic ic-photo ic-s"></i>' + a.photoCount + ' 张</span>'
+      + '<span class="quick"><span class="qa" data-pick="' + a.id + '" role="button" tabindex="0" title="换类别">'
+      + '<i class="ic ic-tag ic-s"></i></span></span></div>'
       + '<div class="body"><div class="txt"><h3>' + App.esc(a.name) + '</h3>'
-      + '<div class="meta">' + (a.categoryName ? '<span class="chip blue">' + App.esc(a.categoryName) + '</span>' : '')
+      + '<div class="meta">' + chip
       + '<span>' + App.esc(a.updatedAt || "") + '</span></div></div></div></a>';
   }
 
@@ -133,6 +166,18 @@
     html += '<a class="new-album" href="#" id="gridNew"><span class="plus"><i class="ic ic-plus ic-l"></i></span><span>新建相册</span></a>';
     grid.innerHTML = html;
     document.getElementById("gridNew").onclick = function (e) { e.preventDefault(); openModal(); };
+
+    /* 卡片上的「换类别」：封面左上角的图标 + 底部的类别小标，点哪个都行 */
+    grid.querySelectorAll("[data-pick]").forEach(function (el) {
+      el.onclick = function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        openPick(Number(el.dataset.pick));
+      };
+      el.onkeydown = function (e) {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openPick(Number(el.dataset.pick)); }
+      };
+    });
 
     var rd = document.getElementById("resetDemo");
     if (rd) {
@@ -158,13 +203,17 @@
     } catch (e) { return null; }
   }
 
+  function isUncat(a) { return a.categoryId == null || a.categoryId === ""; }
+
   function render() {
-    var list = filter ? albums.filter(function (a) { return String(a.categoryId) === filter; }) : albums;
-    renderGrid(
-      list,
-      filter ? "这个类别下还没有相册，点下面这个方块建一个" : "还没有相册，点下面这个方块建一个",
-      !albums.length && App.demo
-    );
+    var list = filter === "none"
+      ? albums.filter(isUncat)
+      : (filter ? albums.filter(function (a) { return String(a.categoryId) === filter; }) : albums);
+
+    var tip = filter === "none"
+      ? "没有未分类的相册，每个都归好类了"
+      : (filter ? "这个类别下还没有相册，点下面这个方块建一个" : "还没有相册，点下面这个方块建一个");
+    renderGrid(list, tip, !albums.length && App.demo);
 
     var photos = albums.reduce(function (s, a) { return s + a.photoCount; }, 0);
     document.getElementById("stAlbums").textContent = albums.length;
@@ -174,15 +223,30 @@
 
   function renderPills() {
     var box = document.getElementById("pills");
-    var html = '<a class="' + (filter ? "" : "on") + '" href="#" data-cat="">全部<span class="n">' + albums.length + '</span></a>';
+    var html = "";
     cats.forEach(function (c) {
-      var n = albums.filter(function (a) { return a.categoryId === c.id; }).length;
+      var n = albums.filter(function (a) { return String(a.categoryId) === String(c.id); }).length;
       html += '<a class="' + (filter === String(c.id) ? "on" : "") + '" href="#" data-cat="' + c.id + '">'
         + App.esc(c.name) + '<span class="n">' + n + '</span>'
         + '<span class="pill-del" data-del-cat="' + c.id + '" role="button" tabindex="0" aria-label="删除类别" title="删除类别">×</span></a>';
     });
     html += '<a class="pill-add" href="#" id="pillAdd"><i class="ic ic-plus ic-s"></i>类别</a>';
     box.innerHTML = html;
+
+    /* 「全部 / 未分类」是看全部还是看没归类的，不是类别本身，所以单独一组 */
+    document.getElementById("nAll").textContent = albums.length;
+    document.getElementById("nNone").textContent = albums.filter(isUncat).length;
+    document.querySelectorAll("#scope a").forEach(function (a) {
+      var want = a.dataset.scope === "none" ? "none" : "";
+      a.className = filter === want ? "on" : "";
+      a.onclick = function (e) {
+        e.preventDefault();
+        filter = want;
+        renderPills();
+        render();
+      };
+    });
+
     box.querySelectorAll("a[data-cat]").forEach(function (a) {
       a.onclick = function (e) {
         e.preventDefault();
@@ -230,6 +294,8 @@
     var m = document.getElementById("modal");
     m.style.display = "flex";
     document.getElementById("mName").value = "";
+    /* 正看着某个类别时，新建的相册默认就放进这个类别 */
+    fillCatSelect(filter && filter !== "none" ? filter : "");
     document.getElementById("mName").focus();
   }
 
@@ -287,6 +353,68 @@
     if (document.getElementById("mCat")) document.getElementById("mCat").value = "";
   };
 
+  /* ---- 换类别：把某一本相册挪到别的类别，或者退回未分类 ---- */
+  var pickAlbum = null;
+
+  function openPick(id) {
+    var a = albums.filter(function (x) { return x.id === id; })[0];
+    if (!a) return;
+    pickAlbum = a;
+    document.getElementById("pickTitle").textContent = "「" + a.name + "」放到";
+    renderPickList();
+    document.getElementById("pickModal").style.display = "flex";
+  }
+
+  function closePick() {
+    document.getElementById("pickModal").style.display = "none";
+    pickAlbum = null;
+  }
+
+  function renderPickList() {
+    var box = document.getElementById("pickList");
+    var cur = isUncat(pickAlbum) ? "" : String(pickAlbum.categoryId);
+    var html = '<button class="pick-row' + (cur === "" ? " on" : "") + '" data-val="">'
+      + '<span class="pk">未分类</span>'
+      + '<span class="pn">' + albums.filter(function (a) { return isUncat(a) && a.id !== pickAlbum.id; }).length + '</span></button>';
+    cats.forEach(function (c) {
+      var n = albums.filter(function (a) { return String(a.categoryId) === String(c.id) && a.id !== pickAlbum.id; }).length;
+      html += '<button class="pick-row' + (cur === String(c.id) ? " on" : "") + '" data-val="' + c.id + '">'
+        + '<span class="pk">' + App.esc(c.name) + '</span><span class="pn">' + n + '</span></button>';
+    });
+    box.innerHTML = html;
+    box.querySelectorAll("[data-val]").forEach(function (b) {
+      b.onclick = function () { pickTo(b.dataset.val); };
+    });
+  }
+
+  async function pickTo(val) {
+    var a = pickAlbum;
+    if (!a) return;
+    var cur = isUncat(a) ? "" : String(a.categoryId);
+    if (cur === val) { closePick(); return; }
+    try {
+      await App.put("/api/albums/" + a.id, { name: a.name, categoryId: val === "" ? null : Number(val) });
+      closePick();
+      App.toast(val === "" ? "已经退回未分类" : "换好类别了", true);
+      await load();
+    } catch (err) {
+      App.toast(err.message);
+    }
+  }
+
+  document.getElementById("pickCancel").onclick = closePick;
+  document.getElementById("pickModal").onclick = function (e) {
+    if (e.target.id === "pickModal") closePick();
+  };
+  document.getElementById("pickNew").onclick = function (e) {
+    e.preventDefault();
+    document.getElementById("pickModal").style.display = "none";
+    pendingCatFor = pickAlbum ? pickAlbum.id : null;
+    openCatModal();
+  };
+
+  var pendingCatFor = null;
+
   document.getElementById("cOk").onclick = async function () {
     var name = document.getElementById("cName").value.trim();
     if (!name) { App.toast("类别名不能空着"); return; }
@@ -298,6 +426,18 @@
       catPickAfter = c.id;
       fillCatSelect(c.id);
       renderPills();
+
+      /* 从「换类别」里点进来的：建完直接把这本相册放进去，省一步 */
+      if (pendingCatFor) {
+        var a = albums.filter(function (x) { return x.id === pendingCatFor; })[0];
+        pendingCatFor = null;
+        if (a) {
+          await App.put("/api/albums/" + a.id, { name: a.name, categoryId: c.id });
+          await load();
+          App.toast("类别建好了，相册也挪进去了", true);
+          return;
+        }
+      }
       App.toast("类别加好了", true);
     } catch (err) {
       App.toast(err.message);

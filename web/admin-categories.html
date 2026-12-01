@@ -27,47 +27,78 @@
   <div class="crumb"><b>后台</b><i class="sep">/</i><b>类别管理</b></div>
   <div class="searchbox">
     <i class="ic ic-search"></i>
-    <input type="text" placeholder="搜索类别">
+    <input type="text" id="q" placeholder="搜类别名">
     <kbd>Ctrl K</kbd>
   </div>
   <div class="tb-acts"><a class="avatar" href="settings.html">我</a></div>
 </header>
 <main class="page">
-<div class="pagehead">
-  <h1>类别管理</h1>
-  <span class="sub">类别决定相册怎么分组，有相册用着就删不掉</span>
-  <div class="end"><a class="btn btn-sm" href="admin-users.html"><i class="ic ic-users ic-s"></i>去用户管理</a></div>
+
+<div id="permGate" style="display:none">
+  <div class="perm">
+    <div class="pi"><i class="ic ic-lock ic-l"></i></div>
+    <h2>这块要管理员账号才能进</h2>
+    <p>现在登录的是 <b id="permWho">—</b>，普通账号只能管自己的相册和照片，看不到全站的类别。</p>
+    <div class="acts">
+      <a class="btn btn-primary" href="settings.html">去设置里换账号</a>
+      <a class="btn" href="albums.html">回我的相册</a>
+    </div>
+    <div class="tip-acc">管理员账号：<b>admin@shiguang.local</b> / admin123</div>
+  </div>
 </div>
 
-<div class="tabs" style="margin-bottom:16px">
-  <a class="on" href="admin-categories.html">类别管理<span class="n" id="tabCat">0</span></a>
-  <a href="admin-users.html">用户管理<span class="n" id="tabUser">0</span></a>
-</div>
-
-<div class="admin" style="display:grid;grid-template-columns:minmax(0,1fr) 292px;gap:16px;align-items:start">
-  <div class="tablecard">
-    <table>
-      <thead><tr><th style="width:44px">#</th><th>类别</th><th class="r">相册数</th><th>创建时间</th><th>操作</th></tr></thead>
-      <tbody id="rows">
-        <tr><td colspan="5" style="padding:32px;text-align:center;color:var(--muted)">正在读…</td></tr>
-      </tbody>
-    </table>
+<div id="adminBody">
+  <div class="pagehead">
+    <h1>类别管理</h1>
+    <span class="sub">类别只负责分组；删掉类别，相册退回「未分类」，照片和评论都不动</span>
+    <div class="end"><a class="btn btn-sm" href="admin-users.html"><i class="ic ic-users ic-s"></i>用户管理</a></div>
   </div>
 
-  <div class="stack">
-    <div class="card">
-      <div class="hd">新增类别</div>
-      <div class="bd">
-        <div class="field"><label>名称</label><input class="input" id="catName" maxlength="10" placeholder="比如：美食"></div>
-        <div class="field" style="margin-bottom:12px"><label>排序号</label><input class="input" id="catSort" type="number" value="0"></div>
-        <button class="btn btn-primary btn-block" id="addBtn">加进去</button>
+  <div class="stats" style="margin-bottom:16px">
+    <div class="s accent"><b id="stCat">0</b><span>个类别</span></div>
+    <div class="s"><b id="stUsed">0</b><span>有相册的类别</span></div>
+    <div class="s"><b id="stEmpty">0</b><span>空类别</span></div>
+    <div class="s"><b id="stAlbums">0</b><span>被归类的相册</span></div>
+  </div>
+
+  <div class="adminsplit">
+    <div class="tablecard">
+      <div class="tblbar">
+        <b>全部类别</b>
+        <span class="subtle" id="catCount">0 个</span>
+        <div class="grow"></div>
+        <span class="hint">排序号小的排前面，可以直接改</span>
       </div>
+      <table>
+        <thead><tr>
+          <th style="width:78px">排序</th>
+          <th>类别</th>
+          <th class="r" style="width:88px">相册数</th>
+          <th style="width:140px">创建时间</th>
+          <th style="width:112px">操作</th>
+        </tr></thead>
+        <tbody id="rows">
+          <tr><td colspan="5" class="tdtip">正在读…</td></tr>
+        </tbody>
+      </table>
     </div>
-    <div class="card">
-      <div class="hd">说明</div>
-      <div class="bd" style="font-size:12px;color:var(--ink-2);line-height:1.9">
-        类别名不能重复，长度 1 到 10 个字。<br>
-        删除后，用这个类别的相册会变成「未分类」，相册和里面的照片都不受影响。
+
+    <div class="stack">
+      <div class="card">
+        <div class="hd">新增类别</div>
+        <div class="bd">
+          <div class="field"><label>类别名</label><input class="input" id="catName" maxlength="10" placeholder="比如：美食、毕业、演出"></div>
+          <div class="field"><label>排序号 <span class="hint">小的排前面</span></label><input class="input" id="catSort" type="number" value="0"></div>
+          <button class="btn btn-primary btn-block" id="addBtn"><i class="ic ic-plus ic-s"></i>加进去</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="hd">说明</div>
+        <div class="bd tips">
+          <p>类别名 1 到 10 个字，不能重名。</p>
+          <p>相册列表顶部也能建类别，两处是同一份数据。</p>
+          <p>删除类别不会删相册，只把相册退回<span class="nw">「未分类」</span>。</p>
+        </div>
       </div>
     </div>
   </div>
@@ -76,7 +107,7 @@
 <footer class="footer">
   <span>拾光相册 · 电子相册系统</span>
   <span class="sp">·</span>
-  <span>只有管理员能调这里的接口，普通账号会拿到 403</span>
+  <span>类别的写接口只对管理员开放，普通账号调用会拿到 403</span>
   <span class="end">v2.0</span>
 </footer>
 </div>
@@ -86,33 +117,87 @@
 (async function () {
   var me = await App.initShell();
   if (!me) return;
+
+  /* 普通账号进来别再丢一张空表给人看，直接说明白 */
   if (!me.admin) {
-    App.fail(document.getElementById("rows"), new Error("只有管理员能进这里"));
+    document.getElementById("adminBody").style.display = "none";
+    document.getElementById("permGate").style.display = "block";
+    document.getElementById("permWho").textContent = me.nickname + "（" + me.email + "）";
     return;
   }
 
-  async function load() {
-    var list = await App.get("/api/admin/categories");
-    var rows = document.getElementById("rows");
-    rows.innerHTML = list.map(function (c, i) {
-      return '<tr>'
-        + '<td><span class="idx">' + String(i + 1).padStart(2, "0") + '</span></td>'
-        + '<td><span class="name">' + App.esc(c.name) + '</span></td>'
-        + '<td class="r">' + (c.albumCount || 0) + '</td>'
-        + '<td>' + App.esc(App.date(c.createdAt)) + '</td>'
-        + '<td><div class="ops"><a href="#" data-edit="' + c.id + '" data-name="' + App.esc(c.name) + '">改名</a>'
-        + '<a class="del" href="#" data-del="' + c.id + '">删除</a></div></td></tr>';
-    }).join("") || '<tr><td colspan="5" style="padding:40px;text-align:center;color:var(--muted)">还没有类别</td></tr>';
+  var all = [];
+  var kw = "";
 
-    document.getElementById("tabCat").textContent = list.length;
+  function sorted() {
+    return all.filter(function (c) {
+      return !kw || String(c.name).toLowerCase().indexOf(kw) >= 0;
+    }).sort(function (a, b) { return (a.sortNo - b.sortNo) || (a.id - b.id); });
+  }
+
+  function paintStats() {
+    var used = all.filter(function (c) { return (c.albumCount || 0) > 0; }).length;
+    var alb = all.reduce(function (s, c) { return s + (c.albumCount || 0); }, 0);
+    document.getElementById("stCat").textContent = all.length;
+    document.getElementById("stUsed").textContent = used;
+    document.getElementById("stEmpty").textContent = all.length - used;
+    document.getElementById("stAlbums").textContent = alb;
+  }
+
+  function render() {
+    var list = sorted();
+    var rows = document.getElementById("rows");
+    document.getElementById("catCount").textContent = list.length + " 个";
+
+    if (!list.length) {
+      rows.innerHTML = '<tr><td colspan="5" class="tdtip">'
+        + (kw ? "没有叫「" + App.esc(kw) + "」的类别" : "还没有类别，右边先建一个")
+        + '</td></tr>';
+      paintStats();
+      return;
+    }
+
+    rows.innerHTML = list.map(function (c) {
+      return '<tr>'
+        + '<td><input class="sortin" type="number" value="' + (c.sortNo || 0) + '"'
+        + ' data-sort="' + c.id + '" title="数字小的排前面"></td>'
+        + '<td><span class="name">' + App.esc(c.name) + '</span>'
+        + ((c.albumCount || 0) === 0 ? '<span class="tag-empty">空</span>' : '') + '</td>'
+        + '<td class="r">' + (c.albumCount || 0) + '</td>'
+        + '<td><span class="subtle">' + App.esc(App.date(c.createdAt)) + '</span></td>'
+        + '<td><div class="ops"><a href="#" data-edit="' + c.id + '">改名</a>'
+        + '<a class="del" href="#" data-del="' + c.id + '">删除</a></div></td></tr>';
+    }).join("");
+
+    rows.querySelectorAll("[data-sort]").forEach(function (inp) {
+      inp.onchange = async function () {
+        var id = Number(inp.dataset.sort);
+        var c = all.filter(function (x) { return x.id === id; })[0];
+        var v = Number(inp.value);
+        if (!c || v === Number(c.sortNo || 0)) return;
+        try {
+          await App.put("/api/admin/categories/" + id, { name: c.name, sortNo: v });
+          c.sortNo = v;
+          App.toast("排序改了", true);
+          render();
+        } catch (err) {
+          inp.value = c.sortNo || 0;
+          App.toast(err.message);
+        }
+      };
+    });
 
     rows.querySelectorAll("[data-edit]").forEach(function (a) {
       a.onclick = async function (e) {
         e.preventDefault();
-        var name = prompt("类别名", a.dataset.name);
-        if (!name || name === a.dataset.name) return;
+        var id = Number(a.dataset.edit);
+        var c = all.filter(function (x) { return x.id === id; })[0];
+        var name = prompt("类别名（1 到 10 个字）", c ? c.name : "");
+        if (name == null) return;
+        name = name.trim();
+        if (!name || name === (c && c.name)) return;
         try {
-          await App.put("/api/admin/categories/" + a.dataset.edit, { name: name.trim(), sortNo: 0 });
+          await App.put("/api/admin/categories/" + id, { name: name, sortNo: c ? (c.sortNo || 0) : 0 });
           App.toast("改好了", true);
           await load();
         } catch (err) { App.toast(err.message); }
@@ -122,24 +207,32 @@
     rows.querySelectorAll("[data-del]").forEach(function (a) {
       a.onclick = async function (e) {
         e.preventDefault();
-        var nm = a.closest("tr").querySelector(".name").textContent;
-        var used = Number(a.closest("tr").children[1].textContent) || 0;
-        var msg = "删掉类别「" + nm + "」？";
-        if (used > 0) msg += "\n这 " + used + " 本相册会变成未分类，照片不受影响。";
+        var id = Number(a.dataset.del);
+        var c = all.filter(function (x) { return x.id === id; })[0];
+        var msg = "删掉类别「" + (c ? c.name : "") + "」？";
+        if (c && c.albumCount > 0) msg += "\n" + c.albumCount + " 本相册会退回未分类，照片和评论都不受影响。";
         if (!confirm(msg)) return;
         try {
-          await App.del("/api/admin/categories/" + a.dataset.del);
+          await App.del("/api/admin/categories/" + id);
           App.toast("删了", true);
           await load();
         } catch (err) { App.toast(err.message); }
       };
     });
+
+    paintStats();
+  }
+
+  async function load() {
+    all = await App.get("/api/admin/categories");
+    render();
   }
 
   document.getElementById("addBtn").onclick = async function () {
     var name = document.getElementById("catName").value.trim();
     var sort = Number(document.getElementById("catSort").value) || 0;
-    if (!name) { App.toast("名称不能空着"); return; }
+    if (!name) { App.toast("类别名不能空着"); return; }
+    if (name.length > 10) { App.toast("类别名最多 10 个字"); return; }
     try {
       await App.post("/api/admin/categories", { name: name, sortNo: sort });
       document.getElementById("catName").value = "";
@@ -148,9 +241,26 @@
     } catch (e) { App.toast(e.message); }
   };
 
+  document.getElementById("catName").addEventListener("keydown", function (e) {
+    if (e.key === "Enter") { e.preventDefault(); document.getElementById("addBtn").click(); }
+  });
+
+  var timer = null;
+  document.getElementById("q").addEventListener("input", function (e) {
+    clearTimeout(timer);
+    kw = e.target.value.trim().toLowerCase();
+    timer = setTimeout(render, 160);
+  });
+
+  /* Ctrl+K 聚焦搜索，和顶栏提示一致 */
+  document.addEventListener("keydown", function (e) {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      document.getElementById("q").focus();
+    }
+  });
+
   try {
-    var users = await App.get("/api/admin/users?page=1&size=1");
-    document.getElementById("tabUser").textContent = users.total;
     await load();
   } catch (e) {
     App.fail(document.getElementById("rows"), e);

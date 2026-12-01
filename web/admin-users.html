@@ -33,36 +33,62 @@
   <div class="tb-acts"><a class="avatar" href="settings.html">我</a></div>
 </header>
 <main class="page">
-<div class="pagehead">
-  <h1>用户管理</h1>
-  <span class="sub">停用只改状态，照片和相册都还在</span>
-  <div class="end"><a class="btn btn-sm" href="admin-categories.html"><i class="ic ic-tag ic-s"></i>去类别管理</a></div>
+
+<div id="permGate" style="display:none">
+  <div class="perm">
+    <div class="pi"><i class="ic ic-lock ic-l"></i></div>
+    <h2>这块要管理员账号才能进</h2>
+    <p>现在登录的是 <b id="permWho">—</b>，普通账号看不到全站用户，只能管自己的相册和照片。</p>
+    <div class="acts">
+      <a class="btn btn-primary" href="settings.html">去设置里换账号</a>
+      <a class="btn" href="albums.html">回我的相册</a>
+    </div>
+    <div class="tip-acc">管理员账号：<b>admin@shiguang.local</b> / admin123</div>
+  </div>
 </div>
 
-<div class="tabs" style="margin-bottom:16px">
-  <a href="admin-categories.html">类别管理<span class="n" id="tabCat">0</span></a>
-  <a class="on" href="admin-users.html">用户管理<span class="n" id="tabUser">0</span></a>
-</div>
+<div id="adminBody">
+  <div class="pagehead">
+    <h1>用户管理</h1>
+    <span class="sub">停用只是把状态改成 0，照片、相册、评论都留着，重新启用就能照常登录</span>
+    <div class="end"><a class="btn btn-sm" href="admin-categories.html"><i class="ic ic-tag ic-s"></i>类别管理</a></div>
+  </div>
 
-<div class="stats">
-  <div class="s accent"><b id="stAll">0</b><span>注册用户</span></div>
-  <div class="s"><b id="stOk">0</b><span>状态正常</span></div>
-  <div class="s"><b id="stOff">0</b><span>已停用</span></div>
-  <div class="s"><b id="stAdmin">0</b><span>管理员</span></div>
-</div>
+  <div class="stats" style="margin-bottom:16px">
+    <div class="s accent"><b id="stAll">0</b><span>注册用户</span></div>
+    <div class="s"><b id="stOk">0</b><span>状态正常</span></div>
+    <div class="s"><b id="stOff">0</b><span>已停用</span></div>
+    <div class="s"><b id="stAdmin">0</b><span>管理员</span></div>
+  </div>
 
-<div class="tablecard" style="margin-top:16px">
-  <table>
-    <thead><tr>
-      <th>用户</th><th>邮箱</th><th>角色</th><th>状态</th><th>注册时间</th><th>操作</th>
-    </tr></thead>
-    <tbody id="rows">
-      <tr><td colspan="6" style="padding:32px;text-align:center;color:var(--muted)">正在读…</td></tr>
-    </tbody>
-  </table>
-</div>
+  <div class="tablecard">
+    <div class="tblbar">
+      <div class="scope" id="filters">
+        <a class="on" href="#" data-f="all">全部<span class="n" id="nAll">0</span></a>
+        <a href="#" data-f="1">正常<span class="n" id="nOk">0</span></a>
+        <a href="#" data-f="0">已停用<span class="n" id="nOff">0</span></a>
+        <a href="#" data-f="adm">管理员<span class="n" id="nAdm">0</span></a>
+      </div>
+      <div class="grow"></div>
+      <span class="hint">管理员和自己不能被停用</span>
+    </div>
+    <table>
+      <thead><tr>
+        <th style="width:300px">用户</th>
+        <th>邮箱</th>
+        <th style="width:96px">角色</th>
+        <th style="width:96px">状态</th>
+        <th style="width:140px">注册时间</th>
+        <th style="width:96px">操作</th>
+      </tr></thead>
+      <tbody id="rows">
+        <tr><td colspan="6" class="tdtip">正在读…</td></tr>
+      </tbody>
+    </table>
+  </div>
 
-<div class="pager" id="pager"></div>
+  <div class="pager" id="pager"></div>
+</div>
 </main>
 <footer class="footer">
   <span>拾光相册 · 电子相册系统</span>
@@ -77,41 +103,101 @@
 (async function () {
   var me = await App.initShell();
   if (!me) return;
+
   if (!me.admin) {
-    App.fail(document.getElementById("rows"), new Error("只有管理员能进这里"));
+    document.getElementById("adminBody").style.display = "none";
+    document.getElementById("permGate").style.display = "block";
+    document.getElementById("permWho").textContent = me.nickname + "（" + me.email + "）";
     return;
   }
 
+  var all = [];
+  var kw = "";
+  var filter = "all";
   var page = 1;
-  var size = 20;
-  var keyword = "";
-  var timer = null;
+  var size = 10;
+
+  /* 后端每页最多 50 条，这里按返回的 size 往前翻，翻完再在本地筛，筛选才准 */
+  async function fetchAll() {
+    var buf = [];
+    var p = 1;
+    var total = Infinity;
+    while (buf.length < total && p <= 12) {
+      var r = await App.get("/api/admin/users?page=" + p + "&size=50");
+      total = r.total;
+      if (!r.items.length) break;
+      buf = buf.concat(r.items);
+      p++;
+    }
+    return buf;
+  }
+
+  function matched() {
+    return all.filter(function (u) {
+      if (kw) {
+        var hit = String(u.email).toLowerCase().indexOf(kw) >= 0
+          || String(u.nickname).toLowerCase().indexOf(kw) >= 0
+          || ("#" + u.id) === kw;
+        if (!hit) return false;
+      }
+      if (filter === "1") return u.status === 1;
+      if (filter === "0") return u.status !== 1;
+      if (filter === "adm") return !!u.admin;
+      return true;
+    });
+  }
+
+  function paintStats() {
+    var ok = all.filter(function (u) { return u.status === 1; }).length;
+    var adm = all.filter(function (u) { return u.admin; }).length;
+    document.getElementById("stAll").textContent = all.length;
+    document.getElementById("stOk").textContent = ok;
+    document.getElementById("stOff").textContent = all.length - ok;
+    document.getElementById("stAdmin").textContent = adm;
+    document.getElementById("nAll").textContent = all.length;
+    document.getElementById("nOk").textContent = ok;
+    document.getElementById("nOff").textContent = all.length - ok;
+    document.getElementById("nAdm").textContent = adm;
+    document.querySelectorAll("#filters a").forEach(function (a) {
+      a.className = a.dataset.f === filter ? "on" : "";
+    });
+  }
 
   function rowHtml(u) {
     var isMe = u.id === me.id;
+    var canToggle = !isMe && !u.admin;
+    var action = canToggle
+      ? '<a href="#" data-toggle="' + u.id + '" data-status="' + u.status + '">' + (u.status === 1 ? "停用" : "启用") + '</a>'
+      : '<span class="hint">' + (isMe ? "是你自己" : "管理员") + '</span>';
     return '<tr>'
       + '<td><div class="mediacell"><span class="avatar" style="width:30px;height:30px;font-size:12px">'
       + App.esc(App.avatarChar(u.nickname)) + '</span>'
-      + '<div class="tx"><b>' + App.esc(u.nickname) + (isMe ? '（你）' : '') + '</b><span>#' + u.id + '</span></div></div></td>'
-      + '<td>' + App.esc(u.email) + '</td>'
-      + '<td>' + (u.admin ? '<span class="chip blue">管理员</span>' : '普通用户') + '</td>'
+      + '<div class="tx"><b>' + App.esc(u.nickname) + (isMe ? '<span class="tag-me">你</span>' : '') + '</b>'
+      + '<span>#' + u.id + '</span></div></div></td>'
+      + '<td><span class="ellip" title="' + App.esc(u.email) + '">' + App.esc(u.email) + '</span></td>'
+      + '<td>' + (u.admin ? '<span class="chip blue">管理员</span>' : '<span class="chip">普通用户</span>') + '</td>'
       + '<td>' + (u.status === 1 ? '<span class="chip ok">正常</span>' : '<span class="chip warn">已停用</span>') + '</td>'
-      + '<td>' + App.esc(App.date(u.createdAt)) + '</td>'
-      + '<td>' + (isMe ? '<span class="subtle" style="font-size:12px">不能改自己</span>'
-        : '<div class="ops"><a href="#" data-toggle="' + u.id + '" data-status="' + u.status + '">'
-        + (u.status === 1 ? "停用" : "启用") + '</a></div>') + '</td></tr>';
+      + '<td><span class="subtle">' + App.esc(App.date(u.createdAt)) + '</span></td>'
+      + '<td><div class="ops">' + action + '</div></td></tr>';
   }
 
-  function render(r) {
+  function render() {
+    var list = matched();
+    var totalPage = Math.max(1, Math.ceil(list.length / size));
+    if (page > totalPage) page = totalPage;
+    var slice = list.slice((page - 1) * size, page * size);
+
     var rows = document.getElementById("rows");
-    rows.innerHTML = r.items.length ? r.items.map(rowHtml).join("")
-      : '<tr><td colspan="6" style="padding:48px;text-align:center;color:var(--muted)">没找到用户</td></tr>';
+    rows.innerHTML = slice.length ? slice.map(rowHtml).join("")
+      : '<tr><td colspan="6" class="tdtip">'
+      + (all.length === 0 ? "还没有注册用户" : "没有符合条件的用户，换个关键词或筛选试试")
+      + '</td></tr>';
 
     rows.querySelectorAll("[data-toggle]").forEach(function (a) {
       a.onclick = async function (e) {
         e.preventDefault();
         var next = Number(a.dataset.status) === 1 ? 0 : 1;
-        if (!confirm(next === 0 ? "停用这个账号？" : "恢复这个账号？")) return;
+        if (!confirm(next === 0 ? "停用这个账号？他再登录会被拦下，数据都还在。" : "恢复这个账号？")) return;
         try {
           await App.put("/api/admin/users/" + a.dataset.toggle + "/status", { status: next });
           App.toast(next === 0 ? "已停用" : "已恢复", true);
@@ -120,40 +206,53 @@
       };
     });
 
-    document.getElementById("tabUser").textContent = r.total;
-    var totalPage = Math.max(1, Math.ceil(r.total / r.size));
     var pager = document.getElementById("pager");
-    if (totalPage <= 1) {
-      pager.innerHTML = "";
+    if (list.length <= size) {
+      pager.innerHTML = list.length
+        ? '<span class="of">共 ' + list.length + ' 人</span>'
+        : "";
     } else {
-      pager.innerHTML = '<span class="pg" id="prev">上一页</span><span class="pg on">' + r.page + '</span>'
-        + '<span class="pg" id="next">下一页</span><span class="of">第 ' + r.page + ' 页 / 共 ' + totalPage + ' 页 · 共 ' + r.total + ' 人</span>';
-      document.getElementById("prev").onclick = function () { if (page > 1) { page--; load(); } };
-      document.getElementById("next").onclick = function () { if (page < totalPage) { page++; load(); } };
+      pager.innerHTML = '<span class="pg" id="prev">上一页</span>'
+        + '<span class="pg on">' + page + '</span>'
+        + '<span class="pg" id="next">下一页</span>'
+        + '<span class="of">第 ' + page + ' / ' + totalPage + ' 页 · 共 ' + list.length + ' 人</span>';
+      document.getElementById("prev").onclick = function () { if (page > 1) { page--; render(); } };
+      document.getElementById("next").onclick = function () { if (page < totalPage) { page++; render(); } };
     }
+
+    paintStats();
   }
 
   async function load() {
-    var r = await App.get("/api/admin/users?page=" + page + "&size=" + size + "&keyword=" + encodeURIComponent(keyword));
-    render(r);
+    all = await fetchAll();
+    all.sort(function (a, b) { return b.id - a.id; });
+    render();
   }
 
+  document.querySelectorAll("#filters a").forEach(function (a) {
+    a.onclick = function (e) {
+      e.preventDefault();
+      filter = a.dataset.f;
+      page = 1;
+      render();
+    };
+  });
+
+  var timer = null;
   document.getElementById("q").addEventListener("input", function (e) {
     clearTimeout(timer);
-    keyword = e.target.value.trim();
-    timer = setTimeout(function () { page = 1; load(); }, 260);
+    kw = e.target.value.trim().toLowerCase();
+    timer = setTimeout(function () { page = 1; render(); }, 160);
+  });
+
+  document.addEventListener("keydown", function (e) {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      document.getElementById("q").focus();
+    }
   });
 
   try {
-    var all = await App.get("/api/admin/users?page=1&size=50");
-    document.getElementById("stAll").textContent = all.total;
-    document.getElementById("stOk").textContent = all.items.filter(function (u) { return u.status === 1; }).length;
-    document.getElementById("stOff").textContent = all.items.filter(function (u) { return u.status !== 1; }).length;
-    document.getElementById("stAdmin").textContent = all.items.filter(function (u) { return u.admin; }).length;
-
-    var cats = await App.get("/api/categories");
-    document.getElementById("tabCat").textContent = cats.length;
-
     await load();
   } catch (e) {
     App.fail(document.getElementById("rows"), e);
