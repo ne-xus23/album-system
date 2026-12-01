@@ -390,7 +390,7 @@ select.input.sm, input.input.sm { height: 34px; font-size: 13px; }
 .subtool .tabs a { padding: 15px 0 13px; }
 
 /* ============ 照片墙 ============ */
-.wall { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; }
+.wall { display: grid; grid-template-columns: repeat(auto-fill, minmax(214px, 1fr)); gap: 12px; }
 .ph {
   position: relative; display: block; border-radius: 10px; overflow: hidden;
   background: #eef3fa; aspect-ratio: 4 / 3;
@@ -786,3 +786,90 @@ td .ops a.del { color: var(--bad); }
 .rowstrip a img { width: 100%; height: 100%; object-fit: cover; }
 .rowstrip a:hover { outline: 2px solid var(--accent-m); outline-offset: 1px; border-radius: 7px; }
 .rowstrip a.on { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 7px; }
+
+/* ============ 打磨：登录后的页面跟登录页同一套质感 ============ */
+/* 统一的卡片语言：冷色 1px 边 + 极轻投影，圆角 12~13 */
+.card, .tablecard, .album, .dropzone, .stats .s {
+  border-color: #E6ECF6;
+  box-shadow: 0 1px 2px rgba(15, 26, 44, .04);
+}
+.album { border-radius: 13px; }
+.album:hover { border-color: #CBD9EE; box-shadow: 0 18px 34px -22px rgba(15, 26, 44, .45); transform: translateY(-3px); }
+.album .body { padding: 12px 14px 14px; }
+.album .body h3 { font-size: 13.8px; letter-spacing: -.05px; }
+.album .badge { box-shadow: 0 1px 3px rgba(8, 16, 30, .28); }
+.new-album { border-radius: 13px; border-color: #CBD9EE; }
+.new-album:hover { box-shadow: 0 14px 30px -22px rgba(24, 94, 208, .55); }
+.new-album .plus { width: 40px; height: 40px; transition: transform .15s, background .15s; }
+.new-album:hover .plus { transform: translateY(-1px); background: var(--accent-l); }
+
+/* 标题区：字号提一档，和卡片留白拉开 */
+.pagehead { margin-bottom: 18px; }
+.pagehead h1 { font-size: 22px; letter-spacing: -.2px; }
+.pagehead .sub { font-size: 12.8px; }
+
+/* 统计条：一条横杠改成四张并列的小卡 */
+.stats {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px;
+  border: 0; background: transparent; border-radius: 0; overflow: visible;
+}
+.stats .s {
+  padding: 12px 15px 13px; border: 1px solid #E6ECF6; border-right: 1px solid #E6ECF6;
+  border-radius: 12px; background: var(--surface);
+}
+.stats .s:last-child { border-right: 1px solid #E6ECF6; }
+.stats b { font-size: 21px; line-height: 1.25; }
+.stats span { font-size: 11.8px; }
+
+/* 表格：表头淡一层，行高松一点，缩略图圆角跟上 */
+thead th { padding: 10px 14px; font-size: 11.2px; letter-spacing: .45px; color: #7C8BA1; background: #F7FAFE; }
+tbody td { padding: 11px 14px; }
+tbody tr:hover td { background: #F8FBFF; }
+.mediacell .th { border-radius: 7px; }
+
+/* 筛选药丸：全圆角 */
+.pills a { height: 29px; border-radius: 999px; border-color: #E3E9F3; transition: border-color .14s, color .14s, background .14s; }
+.pills a.on { box-shadow: 0 6px 14px -10px rgba(15, 26, 44, .85); }
+
+/* 按钮：主按钮给一点投影和位移，和登录页一个手感 */
+.btn { border-radius: 9px; border-color: #DCE4F1; transition: border-color .12s, background .12s, color .12s, box-shadow .14s, transform .1s; }
+.btn-primary { box-shadow: 0 6px 14px -10px rgba(11, 73, 174, .9); }
+.btn-primary:hover { transform: translateY(-1px); box-shadow: 0 10px 20px -10px rgba(11, 73, 174, .9); }
+.btn-primary:active { transform: translateY(0); box-shadow: 0 4px 10px -8px rgba(11, 73, 174, .9); }
+
+/* 提示条 / 空状态 */
+.note { border-radius: 10px; border: 1px solid rgba(24, 94, 208, .12); }
+.empty .ico { width: 54px; height: 54px; border-radius: 15px; background: #F3F7FD; border: 1px solid #E6ECF6; }
+.empty b { font-size: 14px; }
+.empty { font-size: 12.8px; }
+
+/* 上传区：虚线淡一点，悬停有回应 */
+.dropzone { border-radius: 14px; border-color: #CBD9EE; background: #FCFDFF; transition: border-color .15s, background .15s, box-shadow .15s; }
+.dropzone:hover { background: #F8FBFF; box-shadow: inset 0 0 0 1px rgba(24, 94, 208, .10); }
+.dropzone .ico { box-shadow: 0 6px 14px -10px rgba(24, 94, 208, .8); }
+
+@media (max-width: 1100px) {
+  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 620px) {
+  .stats { grid-template-columns: 1fr; }
+}
+
+/* 照片墙：方块厚一点，悬停有回应；末尾补一个「传照片」入口 */
+.ph { border-radius: 12px; transition: transform .16s, box-shadow .16s; box-shadow: 0 1px 2px rgba(15, 26, 44, .05); }
+.ph:hover { transform: translateY(-2px); box-shadow: 0 16px 28px -20px rgba(15, 26, 44, .55); }
+.ph .ops a, .ph .ops button { border-radius: 6px; }
+.ph-add {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 9px;
+  border: 1.5px dashed #CBD9EE; background: #FCFDFF; color: var(--muted); font-size: 12.5px;
+}
+.ph-add:hover { border-color: var(--accent-m); background: #fff; color: var(--accent); transform: translateY(-2px); box-shadow: none; }
+.ph-add .plus {
+  width: 34px; height: 34px; border-radius: 50%; background: #fff; border: 1px solid var(--line-2);
+  display: flex; align-items: center; justify-content: center; color: var(--accent);
+}
+
+/* 顶栏搜索框跟卡片同一套圆角 */
+.searchbox input { border-radius: 9px; border-color: #E3E9F3; transition: border-color .14s, background .14s, box-shadow .14s; }
+.searchbox input:hover { border-color: var(--line-2); }
+.searchbox input:focus { background: #fff; border-color: var(--accent); box-shadow: 0 0 0 3.5px rgba(24, 94, 208, .10); }

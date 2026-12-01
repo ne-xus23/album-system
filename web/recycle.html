@@ -98,7 +98,10 @@
   function render(r) {
     var box = document.getElementById("rows");
     box.innerHTML = r.items.length ? r.items.map(rowHtml).join("")
-      : '<tr><td colspan="6" style="padding:56px;text-align:center;color:var(--muted)">回收站是空的</td></tr>';
+      : '<tr><td colspan="6" style="padding:0">'
+        + '<div class="empty"><div class="ico"><i class="ic ic-trash ic-22"></i></div>'
+        + '<b>回收站是空的</b>删掉的相册和照片会先放这儿，30 天后才真删</div>'
+        + '</td></tr>';
 
     box.querySelectorAll("[data-restore]").forEach(function (a) {
       a.onclick = async function (e) {

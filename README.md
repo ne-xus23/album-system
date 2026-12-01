@@ -14,19 +14,19 @@
 
 | 登录 | 我的相册 |
 | --- | --- |
-| ![登录](docs/screenshots/01-login.jpg) | ![我的相册](docs/screenshots/02-albums.png) |
+| ![登录](docs/screenshots/01-login.jpg) | ![我的相册](docs/screenshots/02-albums.jpg) |
 
 | 相册里的照片墙 | 照片详情与评论 |
 | --- | --- |
-| ![照片墙](docs/screenshots/03-album-detail.png) | ![照片详情](docs/screenshots/04-photo.png) |
+| ![照片墙](docs/screenshots/03-album-detail.jpg) | ![照片详情](docs/screenshots/04-photo.jpg) |
 
 | 上传 | 回收站 |
 | --- | --- |
-| ![上传](docs/screenshots/05-upload.png) | ![回收站](docs/screenshots/06-recycle.png) |
+| ![上传](docs/screenshots/05-upload.jpg) | ![回收站](docs/screenshots/06-recycle.jpg) |
 
 | 后台·用户管理 | 后台·类别管理 |
 | --- | --- |
-| ![用户管理](docs/screenshots/07-admin-users.png) | ![类别管理](docs/screenshots/08-categories.png) |
+| ![用户管理](docs/screenshots/07-admin-users.jpg) | ![类别管理](docs/screenshots/08-categories.jpg) |
 
 截图里的照片是脚本生成的占位图，仓库不带真实照片数据；`server/data/` 已在 `.gitignore` 里，clone 下来是干净的库。
 

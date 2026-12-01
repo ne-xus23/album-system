@@ -99,7 +99,9 @@
           + '<button data-cover="' + p.id + '">设封面</button>'
           + '<button data-del="' + p.id + '">移入回收站</button>'
           + '</div></div>';
-      }).join("");
+      }).join("")
+        + '<a class="ph ph-add" href="upload.html?album=' + albumId + '">'
+        + '<span class="plus"><i class="ic ic-plus"></i></span><span>传照片进来</span></a>';
     }
 
     wall.querySelectorAll("[data-del]").forEach(function (b) {
