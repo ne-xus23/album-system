@@ -406,8 +406,11 @@
         try {
           await App.post("/api/albums/" + created.id + "/invite", {});
           await load();
-          App.toast("邀请码也生成好了", true);
-        } catch (e) { /* 生成失败不影响建相册 */ }
+          App.toast("邀请码也生成好了，点相册卡片上的码就能复制", true);
+        } catch (e) {
+          /* 生成失败不影响建相册，但要说一声，不然卡片上「还没有邀请码」不知为什么 */
+          App.toast("邀请码没生成上，进相册里点「邀请码」再试一次");
+        }
       }
     } catch (err) {
       App.toast(err.message);
