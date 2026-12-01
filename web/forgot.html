@@ -2,49 +2,61 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>找回密码 · 拾光相册</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <div class="auth">
-<div class="auth-art">
-  <div class="mosaic">
-    <div style="background-image:url('img/art/lake.jpg')"></div>
-    <div style="background-image:url('img/art/ding.jpg')"></div>
-    <div style="background-image:url('img/art/magnolia.jpg')"></div>
-  </div>
-  <div class="veil"></div>
-  <div class="inner">
-    <div class="bline"><span class="mark">拾</span>拾光相册</div>
-    <div>
-      <h2>密码忘了，<br>照片不会丢。</h2>
-      <p>填注册时的邮箱，设一个新密码就能回到原来的相册。</p>
+  <aside class="auth-art">
+    <div class="mosaic">
+      <div style="background-image:url('img/art/lake.jpg')"></div>
+      <div style="background-image:url('img/art/sakura.jpg')"></div>
+      <div style="background-image:url('img/art/ding.jpg')"></div>
+      <div style="background-image:url('img/art/campus.jpg')"></div>
     </div>
-    <div class="facts">
-      <div><b>1</b><span>步重置</span></div>
-      <div><b>0</b><span>张照片受影响</span></div>
-      <div><b>7</b><span>天免登录</span></div>
+    <div class="veil"></div>
+    <div class="inner">
+      <div class="bline"><span class="mark">拾</span>拾光相册</div>
+      <div class="pitch">
+        <h2>密码忘了，<br>照片不会丢。</h2>
+        <p>填注册时的邮箱，设一个新密码就能回到原来的相册。</p>
+      </div>
+      <div class="facts">
+        <div><b>1</b><span>步重置</span></div>
+        <div><b>0</b><span>张照片受影响</span></div>
+        <div><b>7</b><span>天免登录</span></div>
+      </div>
     </div>
-  </div>
-</div>
-  <div class="auth-main">
+  </aside>
+
+  <main class="auth-main">
     <div class="auth-form">
+      <div class="auth-mobile-brand"><span class="mark">拾</span>拾光相册</div>
       <div class="eyebrow">Reset</div>
       <h1>重设密码</h1>
       <p class="tip">演示版不发邮件，填邮箱和新密码直接重置</p>
 
       <form id="forgotForm">
         <div class="field">
-          <label>注册邮箱</label>
+          <label for="email">注册邮箱</label>
           <div class="with-icon"><i class="ic ic-mail"></i><input class="input" id="email" type="email" placeholder="you@example.com"></div>
         </div>
         <div class="field">
-          <label>新密码</label>
-          <div class="with-icon"><i class="ic ic-lock"></i><input class="input" id="pwd" type="password" placeholder="6–32 位"></div>
+          <label for="pwd">新密码</label>
+          <div class="with-icon">
+            <i class="ic ic-lock"></i>
+            <input class="input" id="pwd" type="password" placeholder="6–32 位">
+            <button class="peek" type="button" data-for="pwd" aria-label="显示密码"><i class="ic ic-eye"></i></button>
+          </div>
         </div>
         <div class="field">
-          <label>再输一次</label>
-          <div class="with-icon"><i class="ic ic-lock"></i><input class="input" id="pwd2" type="password" placeholder="和新密码一致"></div>
+          <label for="pwd2">再输一次</label>
+          <div class="with-icon">
+            <i class="ic ic-lock"></i>
+            <input class="input" id="pwd2" type="password" placeholder="和新密码一致">
+            <button class="peek" type="button" data-for="pwd2" aria-label="显示密码"><i class="ic ic-eye"></i></button>
+          </div>
         </div>
         <div class="hint err" id="resetHint" style="margin:0 0 10px"></div>
         <button class="btn btn-primary btn-lg btn-block" type="submit" id="submitBtn">重设密码</button>
@@ -52,12 +64,23 @@
 
       <div class="auth-foot">想起来了？<a href="login.html">回登录页</a></div>
     </div>
-  </div>
+  </main>
 </div>
 <script src="api.js"></script>
 <script>
 var hint = document.getElementById("resetHint");
 var btn = document.getElementById("submitBtn");
+
+document.querySelectorAll(".peek").forEach(function (b) {
+  b.onclick = function () {
+    var input = document.getElementById(b.dataset.for);
+    var show = input.type === "password";
+    input.type = show ? "text" : "password";
+    b.firstChild.className = "ic " + (show ? "ic-eye-off" : "ic-eye");
+    b.setAttribute("aria-label", show ? "隐藏密码" : "显示密码");
+    input.focus();
+  };
+});
 
 document.getElementById("forgotForm").addEventListener("submit", async function (e) {
   e.preventDefault();

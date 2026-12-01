@@ -14,7 +14,7 @@
 
 | 登录 | 我的相册 |
 | --- | --- |
-| ![登录](docs/screenshots/01-login.png) | ![我的相册](docs/screenshots/02-albums.png) |
+| ![登录](docs/screenshots/01-login.jpg) | ![我的相册](docs/screenshots/02-albums.png) |
 
 | 相册里的照片墙 | 照片详情与评论 |
 | --- | --- |

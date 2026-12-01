@@ -195,23 +195,37 @@
   /** 演示模式的说明条：讲清楚数据存哪儿、拿什么账号试。 */
   App.banner = function () {
     if (document.getElementById("appDemoBar")) return;
+
+    /* 登录/注册页是满屏两栏，顶部压一条黄条会顶掉版心，改成底部悬浮的小胶囊 */
+    var onAuth = !!document.querySelector(".auth");
     var bar = document.createElement("div");
     bar.id = "appDemoBar";
-    bar.style.cssText = "position:fixed;left:0;right:0;top:0;z-index:100;background:#FDF1D4;color:#5A4308;"
-      + "font-size:12.5px;padding:7px 44px 7px 16px;text-align:center;line-height:1.6;"
-      + "box-shadow:0 1px 0 rgba(90,67,8,.12)";
-    bar.innerHTML = "演示版 · 数据只存在这台设备的浏览器里，换电脑不同步。"
-      + "试一下：<b>admin@shiguang.local / admin123</b>";
+
+    if (onAuth) {
+      bar.style.cssText = "position:fixed;right:16px;bottom:16px;z-index:100;"
+        + "background:#FDF1D4;color:#5A4308;font-size:12px;line-height:1.6;padding:6px 34px 6px 14px;border-radius:999px;"
+        + "max-width:calc(100% - 32px);box-shadow:0 10px 26px -14px rgba(90,67,8,.55)";
+      bar.innerHTML = "演示版 · 数据只存在这台浏览器里，换电脑不同步";
+    } else {
+      bar.style.cssText = "position:fixed;left:0;right:0;top:0;z-index:100;background:#FDF1D4;color:#5A4308;"
+        + "font-size:12.5px;padding:7px 44px 7px 16px;text-align:center;line-height:1.6;"
+        + "box-shadow:0 1px 0 rgba(90,67,8,.12)";
+      bar.innerHTML = "演示版 · 数据只存在这台设备的浏览器里，换电脑不同步。"
+        + "试一下：<b>admin@shiguang.local / admin123</b>";
+    }
+
     var x = document.createElement("span");
     x.textContent = "×";
-    x.style.cssText = "position:absolute;right:14px;top:5px;cursor:pointer;font-size:16px;line-height:1";
+    x.style.cssText = "position:absolute;right:12px;top:" + (onAuth ? "50%" : "5px")
+      + (onAuth ? ";transform:translateY(-50%)" : "")
+      + ";cursor:pointer;font-size:16px;line-height:1;opacity:.7";
     x.onclick = function () {
       bar.remove();
       document.body.style.paddingTop = "";
     };
     bar.appendChild(x);
     document.body.appendChild(bar);
-    document.body.style.paddingTop = "34px";
+    if (!onAuth) document.body.style.paddingTop = "34px";
   };
 
   /** 打不开接口时，把空状态写进容器，别留一片白。 */

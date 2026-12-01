@@ -2,45 +2,53 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>登录 · 拾光相册</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <div class="auth">
-<div class="auth-art">
-  <div class="mosaic">
-    <div style="background-image:url('img/art/campus.jpg')"></div>
-    <div style="background-image:url('img/art/sakura.jpg')"></div>
-    <div style="background-image:url('img/art/lake.jpg')"></div>
-  </div>
-  <div class="veil"></div>
-  <div class="inner">
-    <div class="bline"><span class="mark">拾</span>拾光相册</div>
-    <div>
-      <h2>照片放着不动，<br>过几年才看得出分量。</h2>
-      <p>按相册归档、按上传时间排序。想找的时候，三层点下去就到。</p>
+  <aside class="auth-art">
+    <div class="mosaic">
+      <div style="background-image:url('img/art/campus.jpg')"></div>
+      <div style="background-image:url('img/art/sakura.jpg')"></div>
+      <div style="background-image:url('img/art/ding.jpg')"></div>
+      <div style="background-image:url('img/art/lake.jpg')"></div>
     </div>
-    <div class="facts">
-      <div><b>3</b><span>层导航</span></div>
-      <div><b>30</b><span>天回收站</span></div>
-      <div><b>1</b><span>秒翻到原图</span></div>
+    <div class="veil"></div>
+    <div class="inner">
+      <div class="bline"><span class="mark">拾</span>拾光相册</div>
+      <div class="pitch">
+        <h2>照片放着不动，<br>过几年才看得出分量。</h2>
+        <p>按相册归档、按上传时间排序。想找的时候，三层点下去就到。</p>
+      </div>
+      <div class="facts">
+        <div><b>3</b><span>层导航</span></div>
+        <div><b>30</b><span>天回收站</span></div>
+        <div><b>1</b><span>秒翻到原图</span></div>
+      </div>
     </div>
-  </div>
-</div>
-  <div class="auth-main">
+  </aside>
+
+  <main class="auth-main">
     <div class="auth-form">
+      <div class="auth-mobile-brand"><span class="mark">拾</span>拾光相册</div>
       <div class="eyebrow">Sign in</div>
       <h1>欢迎回来</h1>
       <p class="tip">用注册时的邮箱登录</p>
 
       <form id="loginForm">
         <div class="field">
-          <label>邮箱</label>
+          <label for="email">邮箱</label>
           <div class="with-icon"><i class="ic ic-mail"></i><input class="input" id="email" type="email" placeholder="you@example.com" autocomplete="username"></div>
         </div>
         <div class="field">
-          <label>密码</label>
-          <div class="with-icon"><i class="ic ic-lock"></i><input class="input" id="pwd" type="password" placeholder="至少 6 位" autocomplete="current-password"></div>
+          <label for="pwd">密码</label>
+          <div class="with-icon">
+            <i class="ic ic-lock"></i>
+            <input class="input" id="pwd" type="password" placeholder="至少 6 位" autocomplete="current-password">
+            <button class="peek" type="button" data-for="pwd" aria-label="显示密码"><i class="ic ic-eye"></i></button>
+          </div>
         </div>
         <div class="auth-row">
           <label class="checkline"><input type="checkbox" id="remember" checked> 记住这台设备</label>
@@ -51,9 +59,14 @@
       </form>
 
       <div class="auth-foot">还没有账号？<a href="register.html">注册一个</a></div>
-      <div class="demo-tip">管理员 <code>admin@shiguang.local</code> / <code>admin123</code><br>普通账号自己注册，或用演示号 <code>test@a.com</code> / <code>123456</code></div>
+
+      <div class="demo-tip">
+        <div class="dt-hd">演示账号 · 点一下直接填入</div>
+        <div class="dt-row"><b>管理员</b><button type="button" data-acc="admin@shiguang.local|admin123">admin@shiguang.local / admin123</button></div>
+        <div class="dt-row"><b>普通</b><button type="button" data-acc="test@a.com|123456">test@a.com / 123456</button></div>
+      </div>
     </div>
-  </div>
+  </main>
 </div>
 <script src="api.js"></script>
 <script>
@@ -65,6 +78,27 @@ function nextUrl() {
   var n = new URLSearchParams(location.search).get("next");
   return n && /^[\w.-]+\.html/.test(n) ? n : "albums.html";
 }
+
+document.querySelectorAll(".peek").forEach(function (b) {
+  b.onclick = function () {
+    var input = document.getElementById(b.dataset.for);
+    var show = input.type === "password";
+    input.type = show ? "text" : "password";
+    b.firstChild.className = "ic " + (show ? "ic-eye-off" : "ic-eye");
+    b.setAttribute("aria-label", show ? "隐藏密码" : "显示密码");
+    input.focus();
+  };
+});
+
+document.querySelectorAll(".demo-tip button").forEach(function (b) {
+  b.onclick = function () {
+    var parts = b.dataset.acc.split("|");
+    document.getElementById("email").value = parts[0];
+    document.getElementById("pwd").value = parts[1];
+    hint.textContent = "";
+    document.getElementById("pwd").focus();
+  };
+});
 
 form.addEventListener("submit", async function (e) {
   e.preventDefault();
