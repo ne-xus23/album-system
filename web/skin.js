@@ -37,13 +37,21 @@
       paint();
     };
 
-    var host = document.querySelector(".topbar .tb-acts");
+    /* 优先挂到顶部导航的「设置」旁（.rail .foot），放在头像前面 */
+    var host = document.querySelector(".rail .foot");
     if (host) {
-      host.insertBefore(btn, host.firstChild);
+      var av = host.querySelector(".avatar");
+      if (av) host.insertBefore(btn, av);
+      else host.appendChild(btn);
     } else {
-      /* 登录/注册这类满屏页：浮在右下角 */
-      btn.classList.add("sg-theme-float");
-      document.body.appendChild(btn);
+      var tb = document.querySelector(".topbar .tb-acts");
+      if (tb) {
+        tb.insertBefore(btn, tb.firstChild);
+      } else {
+        /* 登录/注册这类满屏页：浮在右下角 */
+        btn.classList.add("sg-theme-float");
+        document.body.appendChild(btn);
+      }
     }
   }
 
