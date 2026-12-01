@@ -9,7 +9,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.stereotype.Component;
 
-import java.util.List;
 
 /**
  * 首次启动塞一个管理员和几个默认类别，省得演示时库是空的。
@@ -39,11 +38,6 @@ public class DataSeeder implements ApplicationRunner {
             users.insert(adminEmail, "管理员", PasswordUtil.hash(adminEmail, adminPassword), 1);
             log.info("已创建管理员 {} / {}", adminEmail, adminPassword);
         }
-        if (categories.findAll().isEmpty()) {
-            for (String name : List.of("风景", "人像", "校园", "旅行")) {
-                categories.insert(name, 0);
-            }
-            log.info("已写入默认类别");
-        }
+        /* 类别不预置：由用户在页面上自己建，空库启动就是干净的 */
     }
 }

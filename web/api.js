@@ -15,22 +15,44 @@
   }
   var demoFlag = false;
   try { demoFlag = sessionStorage.getItem("shiguang.demo") === "1"; } catch (e) { /* 同上 */ }
-  App.demo = location.protocol === "file:" || /\.github\.io$/.test(location.hostname) || demoFlag;
 
-  /** 用到时才去加载 mock.js，本地跑后端的场景不会多下载这个文件。 */
-  App._mock = null;
+  /*
+   * 两种运行方式：
+   *   cloud —— 走 WorkBuddy 云服务，数据在共享库里，换设备登录看到的是同一份；
+   *   demo  —— 走 mock.js + localStorage，单机演示（GitHub Pages 就是这种，页面一样能点）。
+   * 只有「没接云端配置」「直接双击打开本地文件」「手动加 ?demo=1」这三种走单机演示，
+   * 其余（本地服务、GitHub Pages、自己挂的域名）都直接连云端库。
+   */
+  var hasCloud = !!window.SHIGUANG_CLOUD;
+  App.demo = !hasCloud || location.protocol === "file:" || demoFlag;
+  App.mode = App.demo ? "demo" : "cloud";
+
+  /** 用到时才去加载数据层，另一套不会被下载。 */
+  App._layer = null;
+
+  function loadScript(src, errMsg) {
+    return new Promise(function (resolve, reject) {
+      var s = document.createElement("script");
+      s.src = src;
+      s.onload = function () { resolve(); };
+      s.onerror = function () { reject(new Error(errMsg)); };
+      document.head.appendChild(s);
+    });
+  }
+
   function ensureMock() {
     if (window.Mock) return Promise.resolve();
-    if (!App._mock) {
-      App._mock = new Promise(function (resolve, reject) {
-        var s = document.createElement("script");
-        s.src = "mock.js";
-        s.onload = function () { resolve(); };
-        s.onerror = function () { reject(new Error("演示数据没加载上，刷新试试")); };
-        document.head.appendChild(s);
-      });
+    if (!App._layer) App._layer = loadScript("mock.js", "演示数据没加载上，刷新试试");
+    return App._layer;
+  }
+
+  function ensureCloud() {
+    if (window.Cloud) return window.Cloud.ready();
+    if (!App._layer) {
+      App._layer = loadScript("cloud.js", "云端数据层没加载上，刷新试试")
+        .then(function () { return window.Cloud.ready(); });
     }
-    return App._mock;
+    return App._layer;
   }
 
   App.toLogin = function () {
@@ -44,6 +66,8 @@
       await ensureMock();
       return window.Mock.handle(method, url, body);
     }
+    await ensureCloud();
+    return window.Cloud.handle(method, url, body);
 
     var opt = { method: method, credentials: "same-origin", headers: {} };
     if (body && !isForm) {
@@ -92,6 +116,9 @@
         return window.Mock.upload(url, form, onProgress);
       });
     }
+    return ensureCloud().then(function () {
+      return window.Cloud.upload(url, form, onProgress);
+    });
     return new Promise(function (resolve, reject) {
       var xhr = new XMLHttpRequest();
       xhr.open("POST", url);
@@ -205,12 +232,12 @@
       bar.style.cssText = "position:fixed;right:16px;bottom:16px;z-index:100;"
         + "background:#FDF1D4;color:#5A4308;font-size:12px;line-height:1.6;padding:6px 34px 6px 14px;border-radius:999px;"
         + "max-width:calc(100% - 32px);box-shadow:0 10px 26px -14px rgba(90,67,8,.55)";
-      bar.innerHTML = "演示版 · 数据只存在这台浏览器里，换电脑不同步";
+      bar.innerHTML = "单机演示版 · 数据只存在这台浏览器里，换电脑不同步";
     } else {
       bar.style.cssText = "position:fixed;left:0;right:0;top:0;z-index:100;background:#FDF1D4;color:#5A4308;"
         + "font-size:12.5px;padding:7px 44px 7px 16px;text-align:center;line-height:1.6;"
         + "box-shadow:0 1px 0 rgba(90,67,8,.12)";
-      bar.innerHTML = "演示版 · 数据只存在这台设备的浏览器里，换电脑不同步。"
+      bar.innerHTML = "单机演示版 · 数据只存在这台设备的浏览器里，换电脑不同步。"
         + "试一下：<b>admin@shiguang.local / admin123</b>";
     }
 

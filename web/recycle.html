@@ -35,7 +35,7 @@
 <main class="page">
 <div class="pagehead">
   <h1>回收站</h1>
-  <span class="sub">删掉的照片先放这儿，30 天后由定时任务真删</span>
+  <span class="sub">删掉的照片先放这儿，想清楚了再彻底删</span>
 </div>
 
 <div class="note" style="margin-bottom:14px">
@@ -63,6 +63,7 @@
   <span class="end">v2.0</span>
 </footer>
 </div>
+<script src="cloud-config.js"></script>
 <script src="api.js"></script>
 <script>
 (async function () {
@@ -100,7 +101,7 @@
     box.innerHTML = r.items.length ? r.items.map(rowHtml).join("")
       : '<tr><td colspan="6" style="padding:0">'
         + '<div class="empty"><div class="ico"><i class="ic ic-trash ic-22"></i></div>'
-        + '<b>回收站是空的</b>删掉的相册和照片会先放这儿，30 天后才真删</div>'
+        + '<b>回收站是空的</b>删掉的照片会先放这儿，随时能恢复</div>'
         + '</td></tr>';
 
     box.querySelectorAll("[data-restore]").forEach(function (a) {

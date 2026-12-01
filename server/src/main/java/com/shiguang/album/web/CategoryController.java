@@ -44,6 +44,13 @@ public class CategoryController {
         return ApiResponse.ok(categories.listWithCount());
     }
 
+    /** 任何登录用户都能建类别：类别是大家共用的分组维度，不必等管理员 */
+    @PostMapping("/categories")
+    public ApiResponse<Category> createAsUser(@RequestBody Reqs.CategoryBody body, HttpSession session) {
+        SessionUid.of(session);
+        return ApiResponse.ok(categories.create(body.name(), body.sortNo() == null ? 0 : body.sortNo()));
+    }
+
     @PostMapping("/admin/categories")
     public ApiResponse<Category> create(@RequestBody Reqs.CategoryBody body) {
         return ApiResponse.ok(categories.create(body.name(), body.sortNo() == null ? 0 : body.sortNo()));

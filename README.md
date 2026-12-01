@@ -6,9 +6,14 @@
 
 **在线试一下**：<https://ne-xus23.github.io/album-system/>
 
-不用装任何东西，点开就能登录、建相册、传照片、写评论。管理员账号 `admin@shiguang.local` / `admin123`。
+不用装任何东西，点开就能注册、建相册、传照片、写评论。
 
-> 这是**演示版**：GitHub Pages 只能放静态页面，跑不了 Java，所以数据存在你自己浏览器的 localStorage 里——能完整走通全部流程，但换台电脑就看不到了。要真存文件、多端同步，按下面「跑起来」在本地起后端。
+| 角色 | 邮箱 | 密码 |
+| --- | --- | --- |
+| 管理员 | admin@shiguang.local | admin123 |
+| 普通用户 | test@a.com | 123456 |
+
+> 线上这套连的是**云端共享库**（WorkBuddy 云服务托管），数据不在你自己的浏览器里：**换台电脑、换个浏览器登录，看到的是同一份相册和评论**。手机上传一张，电脑上刷新就能看见；把照片链接发给别人，他登录后也能看到这张图和下面的评论。
 
 ## 界面
 
@@ -51,14 +56,9 @@ cd server
 mvn -s settings.xml spring-boot:run
 ```
 
-**两个现成账号**
+两个现成账号和上面线上版一致（`admin@shiguang.local` / `admin123`、`test@a.com` / `123456`）。本地库是空的，所以普通账号要自己注册；线上库里已经有这两个。
 
-| 角色 | 邮箱 | 密码 |
-| --- | --- | --- |
-| 管理员 | admin@shiguang.local | admin123 |
-| 普通用户 | 自己注册一个 | — |
-
-第一次启动会自动建库、建表，写入管理员和四个默认类别。数据落在 `server/data/`：`album.mv.db` 是库，`uploads/` 是照片文件。
+第一次启动会自动建库、建表，写入管理员账号。**类别不预置**，用的时候自己在页面上建。数据落在 `server/data/`：`album.mv.db` 是库，`uploads/` 是照片文件。
 
 ## 功能
 
@@ -70,7 +70,8 @@ mvn -s settings.xml spring-boot:run
 
 **相册**
 - 新建、改名、删除（软删）、换封面
-- 按类别筛选，顶部统计相册数、照片数、回收站张数
+- 类别由用户自己建：顶部筛选条末尾就是「+ 类别」，新建相册时也能就地加一个，不用先去后台
+- 按类别筛选，顶部统计相册数、照片数、类别数、回收站张数
 - 卡片上的张数读的是相册表的冗余字段，不临时 count
 
 **照片**
@@ -82,6 +83,8 @@ mvn -s settings.xml spring-boot:run
 
 **评论**
 - 只有一层：主楼 + 回复，回复不能再回复
+- **谁能看到这张照片，谁就能看到它下面的评论**；评论带上评论人昵称和头像字
+- 照片页右上角的分享按钮复制链接，发给别人，他登录后打开就是同一张图和同一串评论
 - 自己的评论能删，管理员能删任何一条
 
 **后台**（`role = 1`）
@@ -98,6 +101,7 @@ mvn -s settings.xml spring-boot:run
 | 持久 | `JdbcTemplate` 手写 SQL，SQL 只出现在 `repository/jdbc` |
 | 存储 | `StoragePort` 接口 + 本地磁盘实现，可换 MinIO |
 | 数据库 | H2（MySQL 兼容模式）；生产用 MySQL 8，脚本在 `db/` |
+| 线上库 | WorkBuddy 云服务（PostgreSQL），前端直连，见「数据存哪儿」 |
 
 分层是按 package 切的，依赖只往下走：
 
@@ -117,8 +121,11 @@ web  →  service  →  repository  →  jdbc / storage
 │  ├─ login / register / forgot   账号入口
 │  ├─ albums / album-detail / photo / upload / recycle / settings
 │  ├─ admin-categories / admin-users
-│  ├─ api.js           请求封装、提示、格式化、演示模式判定
-│  ├─ mock.js          演示数据层：没后端时接管全部接口
+│  ├─ api.js           请求封装、提示、格式化、运行模式判定
+│  ├─ cloud.js         云端数据层：连共享库，线上这套跑的就是它
+│  ├─ cloud-config.js  云服务地址与公开 key
+│  ├─ mock.js          单机数据层：?demo=1 时用 localStorage 顶上
+│  ├─ vendor/          云 SDK（本地一份，不依赖 CDN）
 │  └─ style.css        全部样式
 ├─ server/             Spring Boot 后端
 │  ├─ src/main/java/com/shiguang/album/
@@ -136,19 +143,42 @@ web  →  service  →  repository  →  jdbc / storage
 
 根目录那个 `index.html` 只有一个 `location.replace("web/")`。因为 GitHub Pages 的"分支发布"只允许从仓库根或 `/docs` 出站，而前端源码在 `web/`，所以让它转一次身。本地跑后端时这个文件用不到。
 
-## 演示模式是怎么做的
+## 数据存哪儿：三种跑法
 
-GitHub Pages 只能托管静态文件，Java 后端跑不了。为了让链接点开就能用，`web/mock.js` 把 25 个接口在浏览器里重新实现了一遍，数据放 localStorage——页面代码一行都没改。
+同一套前端，按环境自动切换三套数据层，页面代码一行不用改：
 
-判定在 `api.js` 里，三种情况自动进演示模式：域名是 `*.github.io`、直接用 `file://` 打开、或者地址加 `?demo=1`。本地跑真后端时这三条都不成立，请求照常发到 8080，`mock.js` 根本不会下载：
+| 跑法 | 触发条件 | 数据在哪 | 换设备还能看到吗 |
+| --- | --- | --- | --- |
+| **云端（线上默认）** | 有 `cloud-config.js` 且不是本地文件 | WorkBuddy 云服务里的 PostgreSQL | 能，登录同一账号就是同一份 |
+| **本地后端** | 自己起 Spring Boot，访问 `localhost:8080` | H2 文件库 + 本地磁盘 | 不能，但能随便折腾 |
+| **单机演示** | 地址带 `?demo=1`，或直接双击 html | 浏览器 localStorage | 不能，只适合没网时演示 |
+
+判定就一行，在 `api.js`：
 
 ```js
-App.demo = location.protocol === "file:" || /\.github\.io$/.test(location.hostname) || demoFlag;
+App.demo = !hasCloud || location.protocol === "file:" || demoFlag;
 ```
 
-上传在演示版里由 canvas 压到长边 1100px、质量 0.72 再存本地，所以能真的传图、真的刷新还在，但浏览器存储只有几 MB，塞满了会提示去回收站彻底删几张。
+### 云端这套是怎么接的
 
-要在本地看演示版效果：`cd web && python -m http.server 8080`，然后开 <http://localhost:8080/?demo=1>。
+`web/cloud.js` 把同一批 REST 风格接口重新实现了一遍，底下换成云服务 SDK 的查询语句——和 `mock.js` 是同一个门面（`handle(method, url, body)`），所以 12 个页面完全不知道自己在跟谁说话。
+
+- **账号**：`sg_users` 表，密码存 `SHA-256(email:password)`，不存明文；登录后用 localStorage 记住 `sg_users.id`。
+- **照片**：上传时用 canvas 压两档——原图长边 1280px / q0.72 存 `data`，列表用的小图长边 420px / q0.62 存 `thumb`。列表只查 `thumb`，详情才取 `data`，一屏照片不至于把整张表拉下来。
+- **权限**：相册和照片的改动（改名、删、设封面、恢复）都校验 `owner_id`；**读**是放开的——只要拿到链接，别人也能看这本相册和照片下的评论，这正是「查看图片的人也能看到评论」那条需求。
+- **SDK**：`web/vendor/workbuddy-cloud.js` 是本地一份（71 KB），不走 CDN，答辩现场网络抽风也不至于整页打不开。
+
+云端的表结构和本地 H2 那套是一一对应的：
+
+| 云端表 | 对应本地表 | 说明 |
+| --- | --- | --- |
+| `sg_users` | `t_user` | 邮箱唯一，`role=1` 是管理员 |
+| `sg_categories` | `t_category` | 全局共用，用户自己建 |
+| `sg_albums` | `t_album` | `owner_id` + `cover_photo_id` |
+| `sg_photos` | `t_photo` | 云端把图存 `data`/`thumb` 两个 text 字段，本地存的是文件 key |
+| `sg_comments` | `t_comment` | `parent_id` 为空就是主楼 |
+
+**关于把图存进库**：本地版把文件放磁盘、库里只记 key，这是正常做法；线上是静态托管，没有可写的文件系统，所以退一步把压缩后的图以 base64 存进 `sg_photos.data`。代价是列表查询要挑字段，好处是一张图跟着一条记录走，备份和跨设备都不用额外传文件。要上生产还是该换对象存储。
 
 ## 接口
 
@@ -223,7 +253,9 @@ spring:
 - 找回密码没有邮件服务，直接按邮箱重置，只适合演示。
 - 存储只有本地磁盘一个实现，`StoragePort` 留着，接 MinIO 只差一个适配器。
 - 会话存在内存里，重启服务要重新登录。
-- 演示版的数据在浏览器 localStorage 里，清缓存或换设备就没了；上传的图会被压到长边 1100px，只适合演示。
+- 云端这套没有服务端鉴权：写操作的身份校验在前端做，`sg_photos` 的读权限是公开的。课程项目够用，真上线要换成服务端会话 + 行级权限。
+- 单机演示（`?demo=1`）的数据在浏览器 localStorage 里，清缓存就没了；上传的图会被压到长边 1100px。
+- 云端把压缩后的图存进数据库，图多了表会变大，长期方案是换对象存储。
 
 ## 项目地址
 

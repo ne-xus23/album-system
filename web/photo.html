@@ -64,6 +64,7 @@
         <span class="avatar">我</span>
         <div class="who"><b id="ownerName">我</b><span id="ownerTime">—</span></div>
         <div style="margin-left:auto;display:flex;gap:6px">
+          <a class="iconbtn" href="#" id="shareBtn" title="复制这张照片的链接，发给别人看"><i class="ic ic-share"></i></a>
           <a class="iconbtn" href="#" id="downloadBtn" title="下载原图"><i class="ic ic-download"></i></a>
           <a class="iconbtn" href="#" id="trashBtn" title="移入回收站"><i class="ic ic-trash"></i></a>
         </div>
@@ -99,6 +100,7 @@
   <span class="end">v2.0</span>
 </footer>
 </div>
+<script src="cloud-config.js"></script>
 <script src="api.js"></script>
 <script>
 (async function () {
@@ -134,6 +136,17 @@
     document.getElementById("ownerName").textContent = photo.ownerNickname;
     document.getElementById("ownerTime").textContent = "上传于 " + (photo.createdAt || "");
     document.getElementById("kvId").textContent = "#" + photo.id;
+    document.getElementById("shareBtn").onclick = function (e) {
+      e.preventDefault();
+      var link = location.origin + location.pathname + "?id=" + photoId + "&album=" + albumId;
+      var done = function () { App.toast("链接复制好了，发给他就能看这张照片和下面的评论", true); };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(link).then(done, function () { prompt("复制这个链接", link); });
+      } else {
+        prompt("复制这个链接", link);
+      }
+    };
+
     document.getElementById("downloadBtn").href = photo.url;
     document.getElementById("downloadBtn").setAttribute("download", photo.originalName);
     document.getElementById("cmtChip").textContent = photo.commentCount + " 条评论";

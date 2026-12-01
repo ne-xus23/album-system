@@ -34,12 +34,7 @@
     var d = function (s) { return s; };
     return {
       session: null,
-      categories: [
-        { id: 1, name: "风景", sortNo: 0, createdAt: d("2026-11-01 09:00") },
-        { id: 2, name: "人像", sortNo: 0, createdAt: d("2026-11-01 09:01") },
-        { id: 3, name: "校园", sortNo: 0, createdAt: d("2026-11-01 09:02") },
-        { id: 4, name: "旅行", sortNo: 0, createdAt: d("2026-11-01 09:03") }
-      ],
+      categories: [],
       users: [
         {
           id: 1, email: "admin@shiguang.local", nickname: "管理员", pwd: "admin123",
@@ -52,15 +47,15 @@
       ],
       albums: [
         {
-          id: 1, ownerId: 1, name: "樱花季", categoryId: 1, coverPhotoId: 1,
+          id: 1, ownerId: 1, name: "樱花季", categoryId: null, coverPhotoId: 1,
           photoCount: 3, status: 0, createdAt: d("2026-11-20 18:40"), updatedAt: d("2026-11-20 18:40")
         },
         {
-          id: 2, ownerId: 1, name: "校园的秋天", categoryId: 3, coverPhotoId: 4,
+          id: 2, ownerId: 1, name: "校园的秋天", categoryId: null, coverPhotoId: 4,
           photoCount: 3, status: 0, createdAt: d("2026-11-18 10:12"), updatedAt: d("2026-11-18 10:12")
         },
         {
-          id: 3, ownerId: 1, name: "山海之间", categoryId: 4, coverPhotoId: 7,
+          id: 3, ownerId: 1, name: "山海之间", categoryId: null, coverPhotoId: 7,
           photoCount: 2, status: 0, createdAt: d("2026-11-15 16:05"), updatedAt: d("2026-11-15 16:05")
         }
       ],
@@ -551,6 +546,22 @@
       return db.categories
         .slice()
         .sort(function (a, b) { return a.sortNo - b.sortNo || a.id - b.id; });
+    }
+
+    if (u.path === "/api/categories" && method === "POST") {
+      me();
+      var cname0 = String(body.name || "").trim();
+      if (!cname0 || cname0.length > 10) throw err(400, "类别名写 1 到 10 个字");
+      if (db.categories.some(function (c) { return c.name === cname0; })) {
+        throw err(409, "这个类别已经有了");
+      }
+      var ncat0 = {
+        id: nextId(db.categories), name: cname0,
+        sortNo: Number(body.sortNo) || 0, createdAt: stamp()
+      };
+      db.categories.push(ncat0);
+      save();
+      return ncat0;
     }
 
     if (u.path === "/api/admin/categories" && method === "GET") {
