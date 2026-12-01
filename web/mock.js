@@ -564,6 +564,20 @@
       return ncat0;
     }
 
+    /* 删类别：人人可删（建也是人人可建）。用着的相册改为未分类，相册本身不动。 */
+    if ((m = u.path.match(/^\/api\/categories\/(\d+)$/)) && method === "DELETE") {
+      me();
+      var cidDel = Number(m[1]);
+      if (!db.categories.some(function (c) { return c.id === cidDel; })) throw err(404, "类别不存在");
+      var moved = 0;
+      db.albums.forEach(function (a) {
+        if (a.categoryId === cidDel) { a.categoryId = null; moved++; }
+      });
+      db.categories = db.categories.filter(function (c) { return c.id !== cidDel; });
+      save();
+      return { moved: moved };
+    }
+
     if (u.path === "/api/admin/categories" && method === "GET") {
       meAdmin();
       return db.categories
@@ -612,11 +626,13 @@
       }
 
       if (method === "DELETE") {
-        var used = db.albums.filter(function (a) { return a.categoryId === cid2 && a.status === 0; }).length;
-        if (used > 0) throw err(400, "还有 " + used + " 本相册用着这个类别，不能删");
+        var moved2 = 0;
+        db.albums.forEach(function (a) {
+          if (a.categoryId === cid2) { a.categoryId = null; moved2++; }
+        });
         db.categories = db.categories.filter(function (c) { return c.id !== cid2; });
         save();
-        return null;
+        return { moved: moved2 };
       }
     }
 

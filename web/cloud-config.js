@@ -7,5 +7,7 @@
 window.SHIGUANG_CLOUD = {
   endpoint: "https://shiguang-album-08195.app.workbuddy.host",
   oauthRelayBaseUrl: "https://www.workbuddy.cn/v2/as/genie-baas/oauth",
-  publishableKey: "wbpk_B0Yr1tR5AikD5pA5MiZOcX_V2H5W9MnTdnQUO5lpqiPk2eKuyo5apJc"
+  publishableKey: "wbpk_B0Yr1tR5AikD5pA5MiZOcX_V2H5W9MnTdnQUO5lpqiPk2eKuyo5apJc",
+  /* 单机演示版页面上会挂这个链接，引导到能跨设备共享的那一份 */
+  liveUrl: "https://shiguang-album-08195.app.workbuddy.host/?sharecode=QRYE4NG32J"
 };

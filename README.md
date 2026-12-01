@@ -162,11 +162,15 @@ web  →  service  →  repository  →  jdbc / storage
 | **本地后端** | 自己起 Spring Boot，访问 `localhost:8080` | H2 文件库 + 本地磁盘 | 不能，但能随便折腾 |
 | **单机演示** | 地址带 `?demo=1`，或直接双击 html | 浏览器 localStorage | 不能，只适合没网时演示 |
 
-判定就一行，在 `api.js`：
+判定就在 `api.js` 开头，按「本机后端 > 云域名 > 单机」的顺序：
 
 ```js
-App.demo = !hasCloud || onPages || location.protocol === "file:" || demoFlag;
+if (localServer && !forcedDemo)      App.mode = "server";  // localhost:8080
+else if (useCloud)                   App.mode = "cloud";   // 发布域名，云库
+else                                 App.mode = "demo";    // ?demo=1 / 双击 html / github.io
 ```
+
+不知道当前连的是哪套？登录后去「设置 · 账号信息」看**数据存储**那一行，会直接写出来。
 
 ### 云端这套是怎么接的
 
@@ -217,8 +221,10 @@ App.demo = !hasCloud || onPages || location.protocol === "file:" || demoFlag;
 | POST | `/photos/{id}/comments` | 发评论/回复 |
 | DELETE | `/comments/{id}` | 删评论 |
 | GET | `/categories` | 类别列表（筛选用） |
+| POST | `/categories` | 新建类别（登录即可，不必管理员） |
+| DELETE | `/categories/{id}` | 删类别，用它的相册自动变「未分类」 |
 | GET | `/admin/categories` | 类别列表，多带每个类别的相册数 |
-| POST/PUT/DELETE | `/admin/categories` | 类别维护 |
+| POST/PUT/DELETE | `/admin/categories` | 类别维护（管理员） |
 | GET | `/admin/users` | 用户列表 |
 | PUT | `/admin/users/{id}/status` | 停用/启用 |
 | GET | `/files/**` | 读图片，key 由服务端生成 |
@@ -270,6 +276,8 @@ spring:
 
 | 日期 | 改了什么 |
 | --- | --- |
+| 2026-12-01 | **类别可以删了**：筛选条每个类别后带 ×，删掉后相册变「未分类」；后台同步这套行为 |
+| 2026-12-01 | 运行模式判定补上「本机后端」一档，设置页新增「数据存储」一行，直接看出连的是哪套库 |
 | 2026-12-01 | **云端共享版上线**，换设备登录看到同一份数据；补 `db/cloud-pg-*.sql` 与 `docs/云端版说明.md` |
 | 2026-12-01 | 登录/注册页改版：左侧换成实拍图，文案改为「记录美好生活 · 留住每一道光」 |
 | 2026-12-01 | 类别不再预置，改为用户自己在筛选条或建相册时添加 |

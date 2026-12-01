@@ -61,9 +61,18 @@ public class CategoryController {
         return ApiResponse.ok(categories.rename(id, body.name(), body.sortNo() == null ? 0 : body.sortNo()));
     }
 
+    /**
+     * 任何登录用户都能删类别——建是人人可建，删也该一样。
+     * 用这个类别的相册会变成「未分类」，相册本身不动。
+     */
+    @DeleteMapping("/categories/{id}")
+    public ApiResponse<Integer> deleteAsUser(@PathVariable long id, HttpSession session) {
+        SessionUid.of(session);
+        return ApiResponse.ok(categories.delete(id));
+    }
+
     @DeleteMapping("/admin/categories/{id}")
-    public ApiResponse<Void> delete(@PathVariable long id) {
-        categories.delete(id);
-        return ApiResponse.ok();
+    public ApiResponse<Integer> delete(@PathVariable long id) {
+        return ApiResponse.ok(categories.delete(id));
     }
 }

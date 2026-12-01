@@ -531,6 +531,20 @@
       return { id: Number(c0.id), name: c0.name, sortNo: c0.sort_no, createdAt: fmt(c0.created_at) };
     }
 
+    /* 删类别：人人可删。用着的相册先改成未分类（category_id 置空），相册本身不动。 */
+    if ((m = u.path.match(/^\/api\/categories\/(\d+)$/)) && method === "DELETE") {
+      await currentUser();
+      var cidDel = Number(m[1]);
+      var catDel = await one(D.from("sg_categories").select("id").eq("id", cidDel));
+      if (!catDel) throw err(404, "类别不存在");
+      var usedRows = await rows(D.from("sg_albums").select("id").eq("category_id", cidDel));
+      if (usedRows.length > 0) {
+        await rows(D.from("sg_albums").update({ category_id: null }).eq("category_id", cidDel).select());
+      }
+      await rows(D.from("sg_categories").delete().eq("id", cidDel).select());
+      return { moved: usedRows.length };
+    }
+
     if (u.path === "/api/admin/categories" && method === "GET") {
       await currentAdmin();
       var cs3 = await rows(D.from("sg_categories").select("*").order("sort_no", { ascending: true }).order("id", { ascending: true }));
@@ -564,10 +578,12 @@
       }
 
       if (method === "DELETE") {
-        var used = await rows(D.from("sg_albums").select("id").eq("category_id", cid2).eq("status", 0));
-        if (used.length > 0) throw err(400, "还有 " + used.length + " 本相册用着这个类别，不能删");
+        var used2 = await rows(D.from("sg_albums").select("id").eq("category_id", cid2));
+        if (used2.length > 0) {
+          await rows(D.from("sg_albums").update({ category_id: null }).eq("category_id", cid2).select());
+        }
         await rows(D.from("sg_categories").delete().eq("id", cid2).select());
-        return null;
+        return { moved: used2.length };
       }
     }
 

@@ -178,7 +178,8 @@
     cats.forEach(function (c) {
       var n = albums.filter(function (a) { return a.categoryId === c.id; }).length;
       html += '<a class="' + (filter === String(c.id) ? "on" : "") + '" href="#" data-cat="' + c.id + '">'
-        + App.esc(c.name) + '<span class="n">' + n + '</span></a>';
+        + App.esc(c.name) + '<span class="n">' + n + '</span>'
+        + '<span class="pill-del" data-del-cat="' + c.id + '" role="button" tabindex="0" aria-label="删除类别" title="删除类别">×</span></a>';
     });
     html += '<a class="pill-add" href="#" id="pillAdd"><i class="ic ic-plus ic-s"></i>类别</a>';
     box.innerHTML = html;
@@ -188,6 +189,34 @@
         filter = a.dataset.cat;
         renderPills();
         render();
+      };
+    });
+    box.querySelectorAll("[data-del-cat]").forEach(function (x) {
+      function delCat(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        var id = x.dataset.delCat;
+        var cat = cats.filter(function (k) { return String(k.id) === id; })[0];
+        var n = albums.filter(function (a) { return String(a.categoryId) === id; }).length;
+        var msg = "删除类别「" + (cat ? cat.name : "") + "」？";
+        if (n > 0) msg += "\n这 " + n + " 本相册会变成未分类，照片和评论都不受影响。";
+        if (!confirm(msg)) return;
+        Promise.resolve()
+          .then(function () { return App.del("/api/categories/" + id); })
+          .then(function () { return App.get("/api/categories"); })
+          .then(function (list) {
+            cats = list;
+            cats.sort(function (a, b) { return (a.sortNo - b.sortNo) || (a.id - b.id); });
+            if (filter === id) filter = "";
+            fillCatSelect();
+            return load();
+          })
+          .then(function () { App.toast("类别删掉了", true); })
+          .catch(function (err) { App.toast(err.message); });
+      }
+      x.onclick = delCat;
+      x.onkeydown = function (e) {
+        if (e.key === "Enter" || e.key === " ") delCat(e);
       };
     });
     document.getElementById("pillAdd").onclick = function (e) {

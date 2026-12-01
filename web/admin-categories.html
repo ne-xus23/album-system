@@ -67,7 +67,7 @@
       <div class="hd">说明</div>
       <div class="bd" style="font-size:12px;color:var(--ink-2);line-height:1.9">
         类别名不能重复，长度 1 到 10 个字。<br>
-        删除前会查一遍有多少相册在用，有就拦下来，不让删。
+        删除后，用这个类别的相册会变成「未分类」，相册和里面的照片都不受影响。
       </div>
     </div>
   </div>
@@ -122,7 +122,11 @@
     rows.querySelectorAll("[data-del]").forEach(function (a) {
       a.onclick = async function (e) {
         e.preventDefault();
-        if (!confirm("删掉这个类别？")) return;
+        var nm = a.closest("tr").querySelector(".name").textContent;
+        var used = Number(a.closest("tr").children[1].textContent) || 0;
+        var msg = "删掉类别「" + nm + "」？";
+        if (used > 0) msg += "\n这 " + used + " 本相册会变成未分类，照片不受影响。";
+        if (!confirm(msg)) return;
         try {
           await App.del("/api/admin/categories/" + a.dataset.del);
           App.toast("删了", true);

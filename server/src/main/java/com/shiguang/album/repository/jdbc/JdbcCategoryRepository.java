@@ -76,4 +76,11 @@ public class JdbcCategoryRepository implements CategoryRepository {
                 Integer.class, categoryId);
         return n == null ? 0 : n;
     }
+
+    @Override
+    public int detachAlbums(long categoryId) {
+        return jdbc.update(
+                "UPDATE t_album SET category_id = NULL, updated_at = ? WHERE category_id = ?",
+                Sql.ts(LocalDateTime.now()), categoryId);
+    }
 }

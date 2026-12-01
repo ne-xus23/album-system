@@ -53,14 +53,17 @@ public class CategoryService {
         return categories.findById(id).orElseThrow(() -> new BizException(500, "写入失败"));
     }
 
+    /**
+     * 删类别。用这个类别的相册不会被删，只是变成「未分类」——
+     * 类别是大家共用的分组维度，不该因为它被删掉就把别人的相册也带走。
+     * 返回被改成未分类的相册数。
+     */
     @Transactional
-    public void delete(long id) {
+    public int delete(long id) {
         categories.findById(id).orElseThrow(() -> new BizException(404, "类别不存在"));
-        int used = categories.countAlbums(id);
-        if (used > 0) {
-            throw new BizException("还有 " + used + " 本相册用着这个类别，不能删");
-        }
+        int moved = categories.detachAlbums(id);
         categories.deleteById(id);
+        return moved;
     }
 
     private String checkName(String name) {

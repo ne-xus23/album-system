@@ -83,7 +83,8 @@
       <div class="bd" style="padding-top:6px;padding-bottom:6px">
         <div class="kv" style="padding:11px 0;border-bottom:1px solid #EFF3F9"><span style="color:var(--ink-2)">用户编号</span><span id="kvId">—</span></div>
         <div class="kv" style="padding:11px 0;border-bottom:1px solid #EFF3F9"><span style="color:var(--ink-2)">注册时间</span><span id="kvCreated">—</span></div>
-        <div class="kv" style="padding:11px 0"><span style="color:var(--ink-2)">账号状态</span><span id="kvStatus">—</span></div>
+        <div class="kv" style="padding:11px 0;border-bottom:1px solid #EFF3F9"><span style="color:var(--ink-2)">账号状态</span><span id="kvStatus">—</span></div>
+        <div class="kv" style="padding:11px 0"><span style="color:var(--ink-2)">数据存储</span><span id="kvStore">—</span></div>
       </div>
     </div>
   </div>
@@ -113,6 +114,14 @@
   document.getElementById("kvId").textContent = "#" + me.id;
   document.getElementById("kvCreated").textContent = App.date(me.createdAt);
   document.getElementById("kvStatus").textContent = me.status === 1 ? "正常" : "已停用";
+
+  /* 数据源一眼可见：答辩时被问「数据存在哪」也能直接指这里 */
+  var storeLabel = {
+    server: "本机后端（H2 + 磁盘）",
+    cloud: "云端共享库（换设备登录是同一份）",
+    demo: "本机浏览器（单机演示，换设备不同步）"
+  }[App.mode] || App.mode;
+  document.getElementById("kvStore").textContent = storeLabel;
 
   document.getElementById("saveProfile").onclick = async function () {
     var nick = document.getElementById("nick").value.trim();

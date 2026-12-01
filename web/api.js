@@ -17,18 +17,32 @@
   try { demoFlag = sessionStorage.getItem("shiguang.demo") === "1"; } catch (e) { /* 同上 */ }
 
   /*
-   * 两种运行方式：
-   *   cloud —— 走 WorkBuddy 云服务，数据在共享库里，换设备登录看到的是同一份；
-   *   demo  —— 走 mock.js + localStorage，单机演示（GitHub Pages 就是这种，页面一样能点）。
-   * 走单机演示的四种情况：
-   *   没接云端配置 / 直接双击打开本地文件 / 手动加 ?demo=1 / 在 GitHub Pages 上。
-   * 最后一条是因为云端只认自己的发布域名和 localhost，别的来源会被 CORS 挡掉。
-   * 等站点发布到云服务给的域名，这段判定自然就落到「连云端」。
+   * 三种运行方式，页面代码完全一样，只有数据层不同：
+   *   server —— 自己起了 Spring Boot（localhost:8080），直接打 /api，数据落 H2 + 磁盘；
+   *   cloud  —— 走 WorkBuddy 云服务，数据在共享库里，换设备登录看到的是同一份；
+   *   demo   —— 走 mock.js + localStorage，单机演示（GitHub Pages 就是这种）。
+   * 判定顺序：本机后端 > 云域名 > 单机。
+   * 单机出现在：没接云端配置 / 直接双击打开本地文件 / 手动加 ?demo=1 / 在 GitHub Pages 上。
+   * Pages 那条是硬规定：云端只认自己的发布域名和 localhost，别的来源会被 CORS 挡掉。
    */
   var hasCloud = !!window.SHIGUANG_CLOUD;
   var onPages = /\.github\.io$/.test(location.hostname);
-  App.demo = !hasCloud || onPages || location.protocol === "file:" || demoFlag;
-  App.mode = App.demo ? "demo" : "cloud";
+  /* 已经在云服务的发布域名上，就别再被之前的 ?demo=1 粘住，除非本次地址里又带了 */
+  var onCloudHost = /\.app\.workbuddy\.host$/i.test(location.hostname);
+  /* 自己起了 Spring Boot（默认 8080）就直连它，别绕到云库上去：本机有可写的磁盘，存法更正规 */
+  var localServer = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)
+    && location.port === "8080";
+  var useCloud = hasCloud && !onPages && location.protocol !== "file:"
+    && !forcedDemo && !(demoFlag && !onCloudHost) && !localServer;
+
+  if (localServer && !forcedDemo) {
+    App.mode = "server";
+  } else if (useCloud) {
+    App.mode = "cloud";
+  } else {
+    App.mode = "demo";
+  }
+  App.demo = App.mode === "demo";
 
   /** 用到时才去加载数据层，另一套不会被下载。 */
   App._layer = null;
@@ -65,12 +79,14 @@
   };
 
   App.request = async function (method, url, body, isForm) {
-    if (App.demo) {
+    if (App.mode === "demo") {
       await ensureMock();
       return window.Mock.handle(method, url, body);
     }
-    await ensureCloud();
-    return window.Cloud.handle(method, url, body);
+    if (App.mode === "cloud") {
+      await ensureCloud();
+      return window.Cloud.handle(method, url, body);
+    }
 
     var opt = { method: method, credentials: "same-origin", headers: {} };
     if (body && !isForm) {
@@ -114,14 +130,16 @@
 
   /** 上传单独走：要带进度条，演示模式下由本地数据层接管。 */
   App.upload = function (url, form, onProgress) {
-    if (App.demo) {
+    if (App.mode === "demo") {
       return ensureMock().then(function () {
         return window.Mock.upload(url, form, onProgress);
       });
     }
-    return ensureCloud().then(function () {
-      return window.Cloud.upload(url, form, onProgress);
-    });
+    if (App.mode === "cloud") {
+      return ensureCloud().then(function () {
+        return window.Cloud.upload(url, form, onProgress);
+      });
+    }
     return new Promise(function (resolve, reject) {
       var xhr = new XMLHttpRequest();
       xhr.open("POST", url);
@@ -226,6 +244,11 @@
   App.banner = function () {
     if (document.getElementById("appDemoBar")) return;
 
+    var live = (window.SHIGUANG_CLOUD && window.SHIGUANG_CLOUD.liveUrl) || "";
+    var liveA = live
+      ? '<a href="' + live + '" style="color:inherit;text-decoration:underline;font-weight:600">换共享版</a>'
+      : "";
+
     /* 登录/注册页是满屏两栏，顶部压一条黄条会顶掉版心，改成底部悬浮的小胶囊 */
     var onAuth = !!document.querySelector(".auth");
     var bar = document.createElement("div");
@@ -235,13 +258,15 @@
       bar.style.cssText = "position:fixed;right:16px;bottom:16px;z-index:100;"
         + "background:#FDF1D4;color:#5A4308;font-size:12px;line-height:1.6;padding:6px 34px 6px 14px;border-radius:999px;"
         + "max-width:calc(100% - 32px);box-shadow:0 10px 26px -14px rgba(90,67,8,.55)";
-      bar.innerHTML = "单机演示版 · 数据只存在这台浏览器里，换电脑不同步";
+      bar.innerHTML = "单机演示版 · 数据只在这台浏览器里"
+        + (liveA ? "，" + liveA : "");
     } else {
       bar.style.cssText = "position:fixed;left:0;right:0;top:0;z-index:100;background:#FDF1D4;color:#5A4308;"
         + "font-size:12.5px;padding:7px 44px 7px 16px;text-align:center;line-height:1.6;"
         + "box-shadow:0 1px 0 rgba(90,67,8,.12)";
-      bar.innerHTML = "单机演示版 · 数据只存在这台设备的浏览器里，换电脑不同步。"
-        + "试一下：<b>admin@shiguang.local / admin123</b>";
+      bar.innerHTML = "单机演示版 · 数据只存在这台设备的浏览器里，换电脑不同步"
+        + (liveA ? "。" + liveA + "（手机也能登）" : "")
+        + " · 试一下：<b>admin@shiguang.local / admin123</b>";
     }
 
     var x = document.createElement("span");
