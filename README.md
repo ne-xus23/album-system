@@ -13,7 +13,9 @@
 | 管理员 | admin@shiguang.local | admin123 |
 | 普通用户 | test@a.com | 123456 |
 
-> 线上这套连的是**云端共享库**（WorkBuddy 云服务托管），数据不在你自己的浏览器里：**换台电脑、换个浏览器登录，看到的是同一份相册和评论**。手机上传一张，电脑上刷新就能看见；把照片链接发给别人，他登录后也能看到这张图和下面的评论。
+> 线上这个链接跑的是**单机模式**：GitHub Pages 只能放静态文件，数据存在你自己的浏览器里，流程能完整走一遍，但换台电脑就看不到。
+>
+> 想要**多设备共享**的那一版，代码已经写好了（`web/cloud.js` 接的是共享云库），但要把站点发布到云服务给的域名上才生效——发布通道这会儿被本机 DNS 挡住了，等网络正常再发一次即可，下面「数据存哪儿」里有判定规则。
 
 ## 界面
 
@@ -149,14 +151,14 @@ web  →  service  →  repository  →  jdbc / storage
 
 | 跑法 | 触发条件 | 数据在哪 | 换设备还能看到吗 |
 | --- | --- | --- | --- |
-| **云端（线上默认）** | 有 `cloud-config.js` 且不是本地文件 | WorkBuddy 云服务里的 PostgreSQL | 能，登录同一账号就是同一份 |
+| **云端（发布到云域名时）** | 有 `cloud-config.js`，且不是本地文件 / 不是 github.io | WorkBuddy 云服务里的 PostgreSQL | 能，登录同一账号就是同一份 |
 | **本地后端** | 自己起 Spring Boot，访问 `localhost:8080` | H2 文件库 + 本地磁盘 | 不能，但能随便折腾 |
 | **单机演示** | 地址带 `?demo=1`，或直接双击 html | 浏览器 localStorage | 不能，只适合没网时演示 |
 
 判定就一行，在 `api.js`：
 
 ```js
-App.demo = !hasCloud || location.protocol === "file:" || demoFlag;
+App.demo = !hasCloud || onPages || location.protocol === "file:" || demoFlag;
 ```
 
 ### 云端这套是怎么接的

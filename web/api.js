@@ -20,11 +20,14 @@
    * 两种运行方式：
    *   cloud —— 走 WorkBuddy 云服务，数据在共享库里，换设备登录看到的是同一份；
    *   demo  —— 走 mock.js + localStorage，单机演示（GitHub Pages 就是这种，页面一样能点）。
-   * 只有「没接云端配置」「直接双击打开本地文件」「手动加 ?demo=1」这三种走单机演示，
-   * 其余（本地服务、GitHub Pages、自己挂的域名）都直接连云端库。
+   * 走单机演示的四种情况：
+   *   没接云端配置 / 直接双击打开本地文件 / 手动加 ?demo=1 / 在 GitHub Pages 上。
+   * 最后一条是因为云端只认自己的发布域名和 localhost，别的来源会被 CORS 挡掉。
+   * 等站点发布到云服务给的域名，这段判定自然就落到「连云端」。
    */
   var hasCloud = !!window.SHIGUANG_CLOUD;
-  App.demo = !hasCloud || location.protocol === "file:" || demoFlag;
+  var onPages = /\.github\.io$/.test(location.hostname);
+  App.demo = !hasCloud || onPages || location.protocol === "file:" || demoFlag;
   App.mode = App.demo ? "demo" : "cloud";
 
   /** 用到时才去加载数据层，另一套不会被下载。 */
