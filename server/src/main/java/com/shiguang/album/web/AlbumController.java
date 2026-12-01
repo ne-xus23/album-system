@@ -78,6 +78,12 @@ public class AlbumController {
         return ApiResponse.ok();
     }
 
+    @DeleteMapping("/{id}/cover")
+    public ApiResponse<Void> clearCover(@PathVariable long id, HttpSession session) {
+        albums.clearCover(SessionUid.of(session), id);
+        return ApiResponse.ok();
+    }
+
     @GetMapping("/{id}/photos")
     public ApiResponse<PageResult<PhotoView>> photos(@PathVariable long id,
                                                      @RequestParam(defaultValue = "1") int page,

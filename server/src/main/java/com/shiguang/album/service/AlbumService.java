@@ -112,27 +112,33 @@ public class AlbumService {
         albums.updateCover(albumId, photoId, LocalDateTime.now());
     }
 
+    @Transactional
+    public void clearCover(long uid, long albumId) {
+        requireMine(uid, albumId);
+        albums.updateCover(albumId, null, LocalDateTime.now());
+    }
+
     private AlbumView toView(Album a, long viewerUid) {
         String categoryName = a.categoryId() == null ? null
                 : categories.findById(a.categoryId()).map(Category::name).orElse(null);
         String ownerNick = users.findById(a.ownerId()).map(User::nickname).orElse("已注销");
 
-        Photo cover = null;
+        Photo manualCover = null;
         if (a.coverPhotoId() != null) {
-            cover = photos.findById(a.coverPhotoId())
+            manualCover = photos.findById(a.coverPhotoId())
                     .filter(p -> p.status() == 0 && p.albumId() == a.id())
                     .orElse(null);
         }
-        if (cover == null) {
-            cover = photos.findFirstInAlbum(a.id()).orElse(null);
-        }
-        String coverUrl = cover == null ? null : fileUrl(
-                cover.thumbKey() != null ? cover.thumbKey() : cover.fileKey());
+        Photo displayCover = manualCover != null
+                ? manualCover
+                : photos.findFirstInAlbum(a.id()).orElse(null);
+        String coverUrl = displayCover == null ? null : fileUrl(
+                displayCover.thumbKey() != null ? displayCover.thumbKey() : displayCover.fileKey());
 
         return new AlbumView(
                 a.id(), a.name(), a.categoryId(), categoryName, a.photoCount(),
                 a.visibility(), a.ownerId(), ownerNick, a.ownerId() == viewerUid,
-                cover == null ? null : cover.id(), coverUrl,
+                manualCover == null ? null : manualCover.id(), coverUrl,
                 a.updatedAt() == null ? null : a.updatedAt().format(FMT));
     }
 

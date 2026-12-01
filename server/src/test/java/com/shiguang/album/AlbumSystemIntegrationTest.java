@@ -811,4 +811,47 @@ class AlbumSystemIntegrationTest {
         mvc.perform(get(pubFileUrl).session(viewer))
                 .andExpect(status().isNotFound());
     }
+
+    @Test
+    @DisplayName("L2-设置与取消自定义封面（取消后回落默认首图，非本人不可取消）")
+    void setAndClearAlbumCoverFallsBackToDefault() throws Exception {
+        MockHttpSession owner = registerAndSession(uniqueEmail("cover-owner"), "封面主人", "123456");
+        MockHttpSession other = registerAndSession(uniqueEmail("cover-other"), "路人", "123456");
+        long albumId = createAlbum(owner, "封面测试相册", null, 1);
+        long p1 = uploadOneJpeg(owner, albumId, "first.jpg");
+        long p2 = uploadOneJpeg(owner, albumId, "second.jpg");
+
+        // 未手动设封面时：coverPhotoId 不返回（null），但 coverUrl 仍自动展示默认首图
+        mvc.perform(get("/api/albums/{id}", albumId).session(owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.coverPhotoId").doesNotExist())
+                .andExpect(jsonPath("$.data.coverUrl").isNotEmpty());
+
+        // 手动设置 p2 为封面
+        mvc.perform(put("/api/albums/{id}/cover", albumId).session(owner)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(om.writeValueAsString(Map.of("photoId", p2))))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/albums/{id}", albumId).session(owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.coverPhotoId").value(p2));
+
+        // 非本人尝试取消封面 -> 403
+        mvc.perform(delete("/api/albums/{id}/cover", albumId).session(other))
+                .andExpect(status().isForbidden());
+
+        // 本人取消封面 -> coverPhotoId 回到空，coverUrl 仍自动回落默认首图（不为空）
+        mvc.perform(delete("/api/albums/{id}/cover", albumId).session(owner))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/albums/{id}", albumId).session(owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.coverPhotoId").doesNotExist())
+                .andExpect(jsonPath("$.data.coverUrl").isNotEmpty());
+
+        // p1 仍在相册中可正常设为封面
+        mvc.perform(put("/api/albums/{id}/cover", albumId).session(owner)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(om.writeValueAsString(Map.of("photoId", p1))))
+                .andExpect(status().isOk());
+    }
 }

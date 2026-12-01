@@ -111,6 +111,19 @@ export const AlbumDetailPage: React.FC<Readonly<AlbumDetailPageProps>> = ({ sear
     }
   };
 
+  const handleClearCover = async () => {
+    if (!album) return;
+    try {
+      await apiRequest<null>('DELETE', `/api/albums/${album.id}/cover`);
+      pushToast('已取消自定义封面，恢复默认封面', 'default');
+      await loadData();
+    } catch (e) {
+      if (!isUnauthorizedError(e)) {
+        pushToast(e instanceof Error ? e.message : '取消封面失败', 'error');
+      }
+    }
+  };
+
   const confirmDeletePhotoAction = async () => {
     if (!pendingDeletePhoto) return;
     setDeleting(true);
@@ -371,6 +384,7 @@ export const AlbumDetailPage: React.FC<Readonly<AlbumDetailPageProps>> = ({ sear
                   isCover={album.coverPhotoId === photo.id}
                   canManage={album.mine}
                   onSetCover={(pid) => void handleSetCover(pid)}
+                  onClearCover={() => void handleClearCover()}
                   onDelete={(pid) => {
                     const target = photos.find((x) => x.id === pid) ?? null;
                     setPendingDeletePhoto(target);

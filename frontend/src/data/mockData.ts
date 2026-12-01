@@ -304,13 +304,11 @@ function toUserView(u: StoredUser): User {
 function toAlbumView(db: DemoDb, a: StoredAlbum, uid: number): Album {
   const cat = db.categories.find((c) => c.id === a.categoryId);
   const owner = db.users.find((u) => u.id === a.ownerId);
-  let cover = a.coverPhotoId
+  const manualCover = a.coverPhotoId
     ? db.photos.find((p) => p.id === a.coverPhotoId && p.status === 0 && p.albumId === a.id)
     : undefined;
-  if (!cover) {
-    cover = db.photos.find((p) => p.albumId === a.id && p.status === 0);
-  }
-  const coverUrl = cover ? cover.dataUrl || cover.thumbUrl || cover.url : null;
+  const displayCover = manualCover ?? db.photos.find((p) => p.albumId === a.id && p.status === 0);
+  const coverUrl = displayCover ? displayCover.dataUrl || displayCover.thumbUrl || displayCover.url : null;
   return {
     id: a.id,
     name: a.name,
@@ -321,7 +319,7 @@ function toAlbumView(db: DemoDb, a: StoredAlbum, uid: number): Album {
     ownerId: a.ownerId,
     ownerNickname: owner ? owner.nickname : '已注销',
     mine: a.ownerId === uid,
-    coverPhotoId: cover ? cover.id : null,
+    coverPhotoId: manualCover ? manualCover.id : null,
     coverUrl,
     updatedAt: a.updatedAt,
   };
@@ -663,13 +661,13 @@ export async function handleMockRequest<T>(method: string, url: string, body?: R
   }
 
   m = path.match(/^\/api\/albums\/(\d+)\/cover$/);
-  if (m && method === 'PUT') {
+  if (m && (method === 'PUT' || method === 'DELETE')) {
     const aid = Number(m[1]);
     const uid = requireMe(db).id;
     const al = db.albums.find((x) => x.id === aid && x.status === 0);
     if (!al) throw new MockApiError(404, '相册不存在');
     if (al.ownerId !== uid) throw new MockApiError(403, '这不是你的相册');
-    al.coverPhotoId = b.photoId != null ? Number(b.photoId) : null;
+    al.coverPhotoId = method === 'DELETE' ? null : b.photoId != null ? Number(b.photoId) : null;
     al.updatedAt = stamp();
     saveDb();
     return null as T;

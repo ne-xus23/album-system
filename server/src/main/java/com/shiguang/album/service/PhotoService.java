@@ -221,8 +221,7 @@ public class PhotoService {
 
         albums.findById(photo.albumId()).ifPresent(a -> {
             if (a.coverPhotoId() != null && a.coverPhotoId() == photoId) {
-                Long next = photos.findFirstInAlbum(a.id()).map(Photo::id).orElse(null);
-                albums.updateCover(a.id(), next, LocalDateTime.now());
+                albums.updateCover(a.id(), null, LocalDateTime.now());
             }
         });
     }
