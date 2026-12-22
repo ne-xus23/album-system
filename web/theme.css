@@ -1113,3 +1113,7 @@ html.light .ph-cover { color: #fff; }
 .lb-nav.r { right: 18px; }
 .lb-stage img { cursor: grab; }
 .lb-stage img:active { cursor: grabbing; }
+
+/* 暗色主题下的行内排序输入框与上传时间：避免白底浅字、日期逐字折行 */
+.sortin { background: var(--surface-2); color: var(--ink); border-color: var(--line); }
+.owner .who span { white-space: nowrap; }

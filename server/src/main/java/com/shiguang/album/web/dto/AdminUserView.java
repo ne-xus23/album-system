@@ -15,6 +15,11 @@ public record AdminUserView(
         LocalDateTime createdAt,
         boolean primary) {
 
+    /** 前端顶栏与操作按钮按 admin 判断是否为站点管理员。 */
+    public boolean isAdmin() {
+        return role == 1;
+    }
+
     public static AdminUserView of(User u, String primaryEmail) {
         return new AdminUserView(u.id(), u.email(), u.nickname(), u.avatarKey(),
                 u.role(), u.status(), u.createdAt(),
