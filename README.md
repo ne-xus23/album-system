@@ -43,28 +43,32 @@
 
 ## 跑起来
 
-想连真后端（数据落磁盘、能多端访问），跑这套：
+仓库里已经带好了可直接运行的东西：`server/target/album-server-1.0.0.jar`（后端）、`server/data/`（演示用的 H2 库 `album.mv.db` 和示例照片 `uploads/`）、`.vscode/`（运行配置）。解压后不用装 Maven 就能跑，需要本机有 JDK 17 以上和 Node.js。
 
-需要 JDK 17 以上。第一次构建会下载依赖，国内建议带上 `-s settings.xml` 走阿里云镜像。
+**最省事：VS Code 按 F5**
+
+用 VS Code 打开项目根目录，按 F5（或「运行和调试」里选「运行拾光相册（后端 8081 + 界面 8080）」）。终端里会看到后端日志，约 10 秒后出现「界面已就绪」并自动打开 <http://localhost:8080>；停止时在终端按 `Ctrl+C`。
+
+**或者命令行**
+
+```bash
+node .vscode/dev-run.js
+```
+
+它会在 8081 启动 jar（连 `server/data` 里的 H2 库，并打开 H2 控制台 `/h2-console`），在 8080 托管 `web/` 页面并把 `/api` 反代到 8081。两个端口都只监听本机。
+
+**两个现成账号**（演示库里已有）：管理员 `admin@shiguang.local` / `admin123`，普通用户 `test@a.com` / `123456`。
+
+**想重新打包成 jar**（改了后端代码之后）需要 Maven，第一次构建会下载依赖，国内建议带上 `-s settings.xml` 走阿里云镜像：
 
 ```bash
 cd server
 mvn -s settings.xml clean package -DskipTests
-java -jar target/album-server-1.0.0.jar
 ```
 
-打开 <http://localhost:8080>。
+打包完把 `server/target/album-server-1.0.0.jar` 更新回来即可，`node .vscode/dev-run.js` 会用到它。
 
-不想打包也可以直接跑：
-
-```bash
-cd server
-mvn -s settings.xml spring-boot:run
-```
-
-两个现成账号和上面线上版一致（`admin@shiguang.local` / `admin123`、`test@a.com` / `123456`）。本地库是空的，所以普通账号要自己注册；线上库里已经有这两个。
-
-第一次启动会自动建库、建表，写入管理员账号。**类别不预置**，用的时候自己在页面上建。数据落在 `server/data/`：`album.mv.db` 是库，`uploads/` 是照片文件。
+演示库删掉 `server/data/` 后重启会自动重新建库建表：只写入管理员账号，**类别不预置**，用的时候自己在页面上建；照片文件落在 `uploads/`，库里只存 key。
 
 ## 功能
 
@@ -177,6 +181,7 @@ web  →  service  →  repository  →  jdbc / storage
 │  ├─ mock.js          单机数据层：?demo=1 时用 localStorage 顶上
 │  ├─ vendor/          云 SDK（本地一份，不依赖 CDN）
 │  └─ style.css        全部样式
+├─ .vscode/            一键本地运行：launch.json（F5）+ dev-run.js + serve_ui.js
 ├─ server/             Spring Boot 后端
 │  ├─ src/main/java/com/shiguang/album/
 │  │  ├─ domain/       实体（Album / AlbumMember / AlbumCategory / Photo …）
@@ -186,12 +191,15 @@ web  →  service  →  repository  →  jdbc / storage
 │  │  ├─ storage/      存储端口与实现
 │  │  ├─ auth/         会话、密码、拦截器
 │  │  └─ config/       拦截器注册、初始化数据
-│  └─ src/main/resources/schema-h2.sql
+│  ├─ src/main/resources/schema-h2.sql
+│  ├─ target/album-server-1.0.0.jar   现成的后端 jar，java -jar 直接能跑
+│  ├─ data/album.mv.db + uploads/     演示库与示例照片（H2 文件库）
+│  └─ run-server.bat   直接跑 jar（默认 8080）
 ├─ db/                 建表脚本
 │  ├─ mysql-schema.sql MySQL 8 版（本地后端可选）
 │  ├─ cloud-pg-schema.sql  云端 PostgreSQL 建表 + 索引 + 权限
 │  └─ cloud-pg-seed.sql    云端示例账号与相册（演示环境可选）
-└─ docs/               需求报告、答辩 PPT、讲稿、代码答辩手册、答辩问答准备、云端版说明
+└─ docs/               云端版说明、界面截图
 ```
 
 根目录那个 `index.html` 只有一个 `location.replace("web/")`。因为 GitHub Pages 的"分支发布"只允许从仓库根或 `/docs` 出站，而前端源码在 `web/`，所以让它转一次身。本地跑后端时这个文件用不到。
@@ -223,7 +231,7 @@ else                                 App.mode = "demo";    // ?demo=1 / 双击 h
 - **账号**：`sg_users` 表，密码存 `SHA-256(email:password)`，不存明文；登录后用 localStorage 记住 `sg_users.id`。
 - **照片**：上传时用 canvas 压两档——原图长边 1280px / q0.72 存 `data`，列表用的小图长边 420px / q0.62 存 `thumb`。列表只查 `thumb`，详情才取 `data`，一屏照片不至于把整张表拉下来。
 - **权限**：相册和照片的改动（改名、删、设封面、恢复）都校验 `owner_id`；**读**是放开的——只要拿到链接，别人也能看这本相册和照片下的评论，这正是「查看图片的人也能看到评论」那条需求。
-- **SDK**：`web/vendor/workbuddy-cloud.js` 是本地一份（71 KB），不走 CDN，答辩现场网络抽风也不至于整页打不开。
+- **SDK**：`web/vendor/workbuddy-cloud.js` 是本地一份（71 KB），不走 CDN，现场网络抽风也不至于整页打不开。
 
 云端的表结构和本地 H2 那套是一一对应的：
 
@@ -332,6 +340,7 @@ spring:
 
 | 日期 | 改了什么 |
 | --- | --- |
+| 2026-12-29 | **仓库改为开箱即跑**：移除答辩 PPT、讲稿、答辩手册、需求报告等课程文档；提交 `server/target/album-server-1.0.0.jar`、`server/data/` 演示库与示例照片、`.vscode/` 一键运行配置（F5 / `node .vscode/dev-run.js`）；README 的「跑起来」按新方式重写 |
 | 2026-12-27 | **对齐答辩审计**：`db/mysql-schema.sql` 的 `t_photo` 补 `album_category_id / zone / review` 三列并清理旧注释；`application.yml` 单次请求上限改为 60MB；`AdminUserView` 补 `isAdmin()`；`theme.css` 补暗色排序框与时间不折行；`manage.html` 面包屑「后台」改「我的相册」；docs 补 39 页结构化分析与设计答辩 PPT、4 分半讲稿、代码答辩手册与答辩问答准备 |
 | 2026-12-02 | **岩彩背景 + 灯箱缩放拖动**：skin.js 注入柔光 orb + 敦煌波浪线 + 金箔尘埃背景层；相册卡片状态胶囊（公开/私密·N 张 + 最近更新）、两列网格 featured 跨整行；照片墙改瀑布流 + 封面/序号角标；照片详情加底部缩略图条、右侧玻璃检查器；灯箱支持滚轮缩放、按住拖动平移、左右悬浮箭头切换 |
 | 2026-12-02 | **版式对齐组员 React 版**：左侧竖排左轨改成顶部悬浮胶囊导航（logo + 导航 + 设置头像横排），内容区居中 max-w-1380；登录/注册/找回页居中 + 右侧玻璃卡片；相册卡片玻璃化三列、第一张 featured 大卡；加撒金尘埃背景 |
@@ -357,18 +366,15 @@ spring:
 | **云端共享版**（换设备登录看同一份数据） | <https://shiguang-album-08195.app.workbuddy.host/?sharecode=QRYE4NG32J> |
 | 单机演示版（GitHub Pages，数据只在本机浏览器） | <https://ne-xus23.github.io/album-system/> |
 | 源码仓库 | <https://github.com/ne-xus23/album-system> |
-| 打包下载，不想装 git 就走这个 | [Releases · v1.0.0](https://github.com/ne-xus23/album-system/releases/latest) |
-| 设计文档 | [`docs/`](docs/) |
+| 打包下载，不想装 git 就走这个（含可运行 jar） | <https://github.com/ne-xus23/album-system/archive/refs/heads/main.zip> |
+| 项目文档 | [`docs/`](docs/) |
 
 ## 文档
 
-`docs/` 里有需求分析报告、需求答辩 PPT、设计答辩 PPT 和配套讲稿。
+`docs/` 只保留跟应用运行、云端部署有关的说明，课程答辩 / 报告类文档不再放进仓库。
 
-- [`docs/电子相册系统结构化分析与设计答辩.pptx`](docs/电子相册系统结构化分析与设计答辩.pptx)：39 页终版答辩 PPT（含 39 页讲稿备注），对应讲稿为 [`docs/答辩讲稿-4分半速讲版.docx`](docs/答辩讲稿-4分半速讲版.docx)
-- [`docs/代码答辩-各功能代码与改需求示例.md`](docs/代码答辩-各功能代码与改需求示例.md)：16 个功能对应的代码位置与每个功能的改需求示例
-- [`docs/代码汇报-功能代码数据库对照.md`](docs/代码汇报-功能代码数据库对照.md)：功能、代码、数据库对照与打开方式
-- [`docs/答辩问答准备.md`](docs/答辩问答准备.md)：答辩问答准备
 - [`docs/云端版说明.md`](docs/云端版说明.md)：云端共享版怎么接、八张表怎么建、跨域白名单实测结论、发布卡在上传时怎么排查
+- [`docs/screenshots/`](docs/screenshots/)：README 里引用的界面截图
 - `db/cloud-pg-schema.sql` / `db/cloud-pg-seed.sql`：云端 PostgreSQL 建表与示例数据（`db/mysql-schema.sql` 是本地 MySQL 版）
 
 ## 小组分工

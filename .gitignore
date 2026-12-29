@@ -1,15 +1,23 @@
-# 构建产物
-server/target/
+# 构建产物：只把可直接运行的 jar 留在仓库（解压即用），其余编译产物不入库
+server/target/*
+!server/target/album-server-1.0.0.jar
 *.class
 
-# 运行数据：H2 库和上传的照片，不进仓库
-server/data/
+# 运行数据：保留演示用的 H2 库与示例照片，锁文件与日志不入库
+server/data/*
+!server/data/album.mv.db
+!server/data/uploads/
+server/data/album.lock.db*
+server/data/*.trace.db
 /data/
 
-# 编辑器
+# 编辑器：.vscode 只提交一键运行配置（F5 启动）
 .idea/
 *.iml
-.vscode/
+.vscode/*
+!.vscode/launch.json
+!.vscode/dev-run.js
+!.vscode/serve_ui.js
 .settings/
 .project
 .classpath
